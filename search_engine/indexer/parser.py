@@ -23,6 +23,29 @@ IMPORTANT_TAGS = frozenset(["b", "strong", "title", "h1", "h2", "h3"])
 # text within these tags won't be considered at all
 NON_TEXT_TAGS = ("script", "style", "meta", "base")
 
+# associating HTML tags with their corresponding DocumentField representation
+FIELD_TAGS = {
+    "title": DocumentField.TITLE,
+    "h1": DocumentField.H1,
+    "h2": DocumentField.H2,
+    "h3": DocumentField.H3,
+    "b": DocumentField.BOLD,
+    "strong": DocumentField.STRONG,
+    "i": DocumentField.ITALIC,
+    "em": DocumentField.EMPHASIS,
+    "a": DocumentField.ANCHOR
+    # (ANCHOR here won't be used exactly the same as link extraction later)
+}
+# block-level elements (separation for surrounding text, since we need to
+# determine whether or not a tag means a new text body is present without
+# other spacing indication; this wasn't necessary before this new model)
+BLOCK_TAGS = frozenset({
+    "address", "article", "aside", "blockquote", "body", "dd", "div", "dl",
+    "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2",
+    "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p",
+    "pre", "section", "table", "tr", "ul"
+})
+
 # ignoring XMLParsedAsHTML warning; switching to XML parsing could affect
 # how malformed HTML is interpreted
 warnings.filterwarnings(
@@ -79,6 +102,38 @@ class FieldSpan:
         
         if not self.fields & DocumentField.BODY:
             raise ValueError("Every field span must belong to BODY.")
+
+
+@dataclass(frozen = True)
+class StructuredParsedContent:
+    """
+    Represents extracted document text and its HTML field membership.
+    
+    Attributes:
+        text: the complete extracted text in document order
+        field_spans: ordered, non-overlapping character ranges identifying
+            the documnt fields associated with ranges in the text
+    """
+    
+    text: str
+    field_spans: tuple[FieldSpan, ...]
+    
+    def __post_init__(self) -> None:
+        # validating the non-overlapping nature of each span
+        previous_end = 0
+        
+        for span in self.field_spans:
+            if span.end > len(self.text):
+                raise ValueError(
+                    "Field span extends beyond the extracted text."
+                )
+            
+            if span.start < previous_end:
+                raise ValueError(
+                    "Field spans must be ordered and non-overlapping."
+                )
+            
+            previous_end = span.end
 
 
 def is_important_text(text_node: NavigableString) -> bool:
@@ -149,3 +204,30 @@ def parse_html(html_content: str) -> ParsedContent:
         text = " ".join(text_segments),
         important_text = " ".join(important_segments)
     )
+
+
+def parse_structured_html(html_content: str) -> StructuredParsedContent:
+    """
+    Extracts webpage text with HTML field membership extracted in document
+    order.
+
+    Args:
+        html_content (str): the raw HTML content from a document to parse
+
+    Returns:
+        StructuredParsedContent: the extracted text and its field spans
+    """
+    
+    # checking for empty content before performing normal logic
+    if not html_content:
+        return StructuredParsedContent(text = "", field_spans = ())
+    
+    soup = BeautifulSoup(html_content, LXML_PARSER)
+    
+    # removing elements whose contents shouldn't contribute to the index
+    for tag in soup.find_all(NON_TEXT_TAGS):
+        tag.decompose()
+    
+    text_parts: list[str] = []
+    field_spans: list[FieldSpan] = []
+    text_length = 0
