@@ -19,3 +19,54 @@ storage_schema.py - defines SQLite schemas used by the indexer
 # had theorized before but not moved forward with implementing
 #
 # this file defines the sqlite schema for the partial and final index tables
+
+import sqlite3
+
+Lexicon = dict[str, tuple[int, int, int]]
+DocumentLookup = dict[int, tuple[str, int]]
+
+
+def initialize_final_database(connection: sqlite3.Connection) -> None:
+    """
+    Initializes a new final index database. The database stores document
+    metadata, term locations in postings.bin, and format metadata. The lexicon
+    is loaded into memory by the search application at startup rather than
+    queried for every search term.
+    
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for creation
+    """
+    
+
+
+def initialize_partial_database(connection: sqlite3.Connection) -> None:
+    """
+    Initializes a new temporary partial-index database. Each term has one BLOB
+        containing its encoded positional postings.
+
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for creation
+    """
+    
+
+
+def load_runtime_lexicon(connection: sqlite3.Connection) -> Lexicon:
+    """
+    Load the lexicon into a compact in-memory dictionary. Each value is
+    (offset, length, df).
+    
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for loading
+    """
+    
+
+
+def load_runtime_documents(connection: sqlite3.Connection) -> DocumentLookup:
+    """
+    Load document metadata into memory. Each value is (url, token_count),
+    indexed by final doc_id.
+    
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for loading
+    """
+    
