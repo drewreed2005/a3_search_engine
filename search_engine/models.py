@@ -57,7 +57,9 @@ class TokenOccurrence:
     # (the same lecture i learned about dataclass from also taught about
     #  common __post_init__ validation behaviors, so it seemed fitting here;
     #  we're also defining the position limitations here slightly)
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        # (technically, __post_init__ can return a value, but it is ignored)
+        
         if not self.term:
             raise ValueError("Token term cannot be empty.")
         
@@ -98,5 +100,21 @@ class Posting:
     
     Attributes:
         doc_id (int): the ID of the document containing the term
-        occurrences: the term's position and field information
+        occurrences (tuple[PostingOccurrence, ...]): the term's position and
+            field information
     """
+    
+    doc_id: int
+    occurrences: tuple[PostingOccurrence, ...]
+    
+    def __post_init__(self) -> None:
+        if self.doc_id < 0:
+            raise ValueError(f"Document ID cannot be negative (was {self.doc_id}).")
+        
+        if not self.occurrences:
+            raise ValueError("A posting must contain at least one occurrence.")
+        
+        # enforcing increasing order of position representation
+        positions = [occurrence.position for occurrence in self.occurrences]
+        if positions != sorted(set(positions)):
+            raise ValueError("Posting positions must be strictly increasing.")
