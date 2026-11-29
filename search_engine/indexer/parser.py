@@ -207,34 +207,98 @@ def parse_html(html_content: str) -> ParsedContent:
     )
 
 
-def _visit(node: NavigableString | Tag, inherited_field: DocumentField) -> None:
+class _HTMLTextExtractor:
     """
-    Recursively traverses an HTML node and its descendents, inheriting
-    field membership for each.
-
-    Args:
-        node (NavigableString | Tag): the HTML node being traversed
-        inherited_field (DocumentField): the combined field inherited from the
-            encompassing block
+    Helper class that extracts document text and HTML field spans from a
+    BeautifulSoup tree, maintaining the accumulated text and field ranges
+    throughout traversal.
     """
     
-    # comments shouldn't contribute
+    def __init__(self):
+        self.text_parts: list[str] = []
+        self.field_spans: list[FieldSpan] = []
+        self.text_length: int = 0
     
-    # text nodes contribute with inherited fields
+    def _append_segment(self, segment: str, fields: DocumentField) -> None:
+        """
+        Appends normalized text and records its associated field range.
+        (Adjacent segments with identical field memberships are combined into
+        a single span to prevent overly fragmented representation.)
+        
+        Args:
+            segment (str): the segment to be appended
+            fields (DocumentField): the fields associated with the segment
+        """
+        
     
-    # non-element nodes are irrelevant
+    def _visit(self, node: NavigableString | Tag, inherited_fields: DocumentField) -> None:
+        """
+        Recursively traverses an HTML node and its descendents, inheriting
+        field membership for each.
+        
+        Args:
+            node (NavigableString | Tag): the HTML node being traversed
+            inherited_field (DocumentField): the combined field inherited from the
+                encompassing block
+        """
+        
+        # comments shouldn't contribute
+        if isinstance(node, Comment):
+            return
+        
+        # text nodes contribute with inherited fields
+        if isinstance(node, NavigableString):
+            self._append_segment(str(node), inherited_fields)
+            return
+        
+        # other non-element nodes are irrelevant
+        
+        # ignoring non-text tags
+        
+        # potentially inheriting field membership
+        
+        # adding separation if this is a block
+        
+        # (special case for break tag)
+        
+        # recursing into child nodes
+        
+        # separating at this level
+        
     
-    # ignoring non-text tags
-    
-    # potentially inheriting field membership
-    
-    # adding separation if this is a block
-    
-    # (special case for break tag)
-    
-    # recursing into child nodes
-    
-    # separating at this level
+    def extract(self, soup: BeautifulSoup) -> StructuredParsedContent:
+        """
+        Extracts text data and field spans from the given BeautifulSoup tree.
+        
+        Args:
+            soup (BeautifulSoup): the tree from which to extract data
+        
+        Returns:
+            StructuredParsedContent: parsed text and field span data
+        """
+        # extracting every token within the document body
+        # by calling this recursive method from the top level of the soup tree
+        self._visit(soup, DocumentField.BODY)
+        
+        # counting the length of the full text with trailing whitespace removed
+        text = "".join(self.text_parts.rstrip())
+        final_length = len(text)
+        
+        # clipping spans to the final text length
+        final_spans = tuple(
+            FieldSpan(
+                start = span.start,
+                end = min(span.end, final_length),
+                fields = span.fields
+            )
+            for span in self.field_spans
+            if span.start < final_length
+        )
+        
+        return StructuredParsedContent(
+            text = text,
+            field_spans = final_spans
+        )
 
 
 def parse_structured_html(html_content: str) -> StructuredParsedContent:
@@ -259,24 +323,5 @@ def parse_structured_html(html_content: str) -> StructuredParsedContent:
     for tag in soup.find_all(NON_TEXT_TAGS):
         tag.decompose()
     
-    text_parts: list[str] = []
-    field_spans: list[FieldSpan] = []
-    text_length = 0
-    
-    # extracting every token within the document body
-    _visit(soup, DocumentField.BODY)
-    
-    # counting the length of the full text with trailing whitespace removed
-    text = "".join(text_parts.rstrip())
-    final_length = len(text)
-    
-    # clipping spans to the final text length
-    final_spans = tuple(
-        FieldSpan(
-            start = span.start,
-            end = min(span.end, final_length),
-            fields = span.fields
-        )
-        for span in field_spans
-        if span.start < final_length
-    )
+    # using the extractor helper to receive output
+    return _HTMLTextExtractor().extract(soup)
