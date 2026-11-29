@@ -40,8 +40,14 @@ class DocumentField(IntFlag):
 @dataclass(frozen = True)
 class TokenOccurrence:
     """
-    Represents a single normalized (stemmed) token occurrence in a document,
-    including its position and associated fields.
+    Represents a single normalized token occurrence in a document, including
+    its position and associated fields.
+    
+    Attributes:
+        term (str): lowercase, stemmed token from a document
+        position (int): its zero-based position in the document token sequence
+        fields (DocumentField): the HTML document fields this token was found
+            within
     """
     
     term: str
@@ -67,6 +73,11 @@ class TokenOccurrence:
 class PostingOccurrence:
     """
     Represents one occurrence of a term within a posting.
+    
+    Attributes:
+        position (int): the zero-based document position of the occurrence
+        fields (DocumentField): the HTML document fields this token was found
+            within
     """
     
     position: int
@@ -78,3 +89,14 @@ class PostingOccurrence:
         
         if not self.fields & DocumentField.BODY:
             raise ValueError("Every posting occurrence must belong to BODY.")
+
+
+@dataclass(frozen = True)
+class Posting:
+    """
+    Represents all occurrences of a single term within a document.
+    
+    Attributes:
+        doc_id (int): the ID of the document containing the term
+        occurrences: the term's position and field information
+    """
