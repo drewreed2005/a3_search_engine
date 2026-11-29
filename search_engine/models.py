@@ -151,3 +151,24 @@ class Posting:
             if occurrence.fields & field
         )
 # this updated postings model will allow phrase- and proximity-based scoring
+
+
+@dataclass(frozen = True)
+class DocumentMetadata:
+    """
+    Represents metadata associated with an indexed document
+    """
+    
+    doc_id: int
+    url: str
+    token_count: int
+    
+    def __post_init__(self) -> None:
+        if self.doc_id < 0:
+            raise ValueError(f"Document ID cannot be negative (was {self.doc_id}).")
+        
+        if not self.url:
+            raise ValueError("Document URL cannot be empty.")
+        
+        if self.token_count < 0:
+            raise ValueError(f"Token count cannot be negative (was {self.token_count}).")
