@@ -115,8 +115,10 @@ class Posting:
             raise ValueError("A posting must contain at least one occurrence.")
         
         # enforcing increasing order of position representation
-        positions = [occurrence.position for occurrence in self.occurrences]
-        if positions != sorted(set(positions)):
+        if any(
+            current.position <= previous.position
+            for previous, current in zip(self.occurrences, self.occurrences[1:])
+        ):
             raise ValueError("Posting positions must be strictly increasing.")
     
     
