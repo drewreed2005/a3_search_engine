@@ -2,10 +2,11 @@
 parser.py - extracts normal and important text from webpage HTML
 '''
 
-# just like in Assignment 2, we're using BeautifulSoup
+import re
 import warnings
 from dataclasses import dataclass
 
+# just like in Assignment 2, we're using BeautifulSoup
 from bs4 import (
     BeautifulSoup,
     Comment,
@@ -46,6 +47,9 @@ BLOCK_TAGS = frozenset({
     "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p",
     "pre", "section", "table", "tr", "ul"
 })
+
+COLLECTIVE_WHITESPACE_PATTERN = r"\s+"
+SINGLE_SPACE = " "
 
 # ignoring XMLParsedAsHTML warning; switching to XML parsing could affect
 # how malformed HTML is interpreted
@@ -230,6 +234,48 @@ class _HTMLTextExtractor:
             fields (DocumentField): the fields associated with the segment
         """
         
+        # collapsing consecutive whitespace into a single space
+        segment = re.sub(COLLECTIVE_WHITESPACE_PATTERN, SINGLE_SPACE, segment)
+        if not segment:
+            return
+        
+        # removing leading whitespace if this is the first appended segment
+        # and avoiding introducing duplicate spaces between adjacencies
+        # (only if this is not the first)
+        if self.text_length == 0 or (
+            self.text_parts[-1].endswith(SINGLE_SPACE)
+            and segment.startswith(SINGLE_SPACE)
+        ):
+            segment = segment.lstrip()
+        if not segment:
+            return
+        
+        # performing the text appending while documenting position
+        start = self.text_length
+        end = start + len(segment)
+        self.text_parts.append(segment)
+        
+        # merging adjacent ranges with identical field membership
+        if (
+            self.field_spans
+            and self.field_spans[-1].end == start
+            and self.field_spans[-1].fields == fields
+        ):
+            previous_span = self.field_spans[-1]
+            self.field_spans[-1] = FieldSpan(
+                start = previous_span.start,
+                end = end,
+                fields = fields
+            )
+        
+        # otherwise, just appending the range normally
+        else:
+            self.field_spans.append(
+                FieldSpan(start = start, end = end, field = fields)
+            )
+        
+        # updating the parsed text length for the next append process
+        self.text_length = end
     
     def _visit(self, node: NavigableString | Tag, inherited_fields: DocumentField) -> None:
         """
