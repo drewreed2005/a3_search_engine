@@ -72,8 +72,9 @@ def count_terms(text: str) -> Counter[str]:
     return Counter(tokenize(text))
 
 
-# should result in time complexity of O(T + S)
-# where T = number of tokens and S = number of field spans
+# should result in time complexity of O(T + S + O)
+# where T = number of tokens, S = number of field spans, and O is the number
+# of actual token-span overlaps (ideally few)
 def tokenize_document(
     parsed_content: StructuredParsedContent
 ) -> Iterator[TokenOccurrence]:
@@ -92,3 +93,46 @@ def tokenize_document(
             in the document, and associated HTML fields
     """
     
+    # traversing span indices simultaneously
+    spans = parsed_content.field_spans
+    span_index = 0
+    
+    # using enumeration to represent each token's position
+    for position, match in enumerate(
+        TOKEN_PATTERN.finditer(parsed_content.text)
+    ):
+        # identifying the character range from this original token
+        token_start, token_end = match.span()
+        
+        # ignoring spans that can't overlap this token
+        while (
+            span_index < len(spans)
+            and spans[span_index].end <= token_start
+        ):
+            span_index += 1
+        
+        # every token belongs to BODY
+        fields = DocumentField.BODY
+        # a token may overlap multiple field spans
+        # such as when inline elements divide a token across different fields
+        current_span_index = span_index
+        
+        while (
+            current_span_index < len(spans)
+            and spans[current_span_index].start < token_end
+        ):
+            span = spans[current_span_index]
+            if span.end > token_start:
+                # bitwise flag addition
+                fields |= span.fields
+            
+            current_span_index += 1
+        
+        # normalizing the original token (same format as queries)
+        term = _STEMMER.stem(match.group().lower())
+        
+        yield TokenOccurrence(
+            term = term,
+            position = position,
+            fields = fields
+        )

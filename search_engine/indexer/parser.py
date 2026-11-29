@@ -323,7 +323,7 @@ class _HTMLTextExtractor:
         
         # potentially inheriting field membership with bitwise OR
         fields = inherited_fields | FIELD_TAGS.get(
-            tag_name, DocumentField(0)
+            tag_name, DocumentField(0) # no flags if this tag does not match
         )
         is_block = tag_name in BLOCK_TAGS or tag_name == BREAK_TAG_NAME
         # adding separation if this is a block

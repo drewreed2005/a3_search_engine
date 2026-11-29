@@ -13,7 +13,7 @@ class DocumentField(IntFlag):
     """
     Identifies document fields associated with a token occurrence.
     
-    BODY represents thec omplex document text, included for every token.
+    BODY represents the full document text, included for every token.
     Additional flags are used to specify additional HTML fields.
     """
     
