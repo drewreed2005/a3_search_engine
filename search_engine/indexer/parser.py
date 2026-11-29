@@ -11,6 +11,7 @@ from bs4 import (
     Comment,
     MarkupResemblesLocatorWarning,
     NavigableString,
+    Tag,
     XMLParsedAsHTMLWarning,
 )
 
@@ -206,6 +207,36 @@ def parse_html(html_content: str) -> ParsedContent:
     )
 
 
+def _visit(node: NavigableString | Tag, inherited_field: DocumentField) -> None:
+    """
+    Recursively traverses an HTML node and its descendents, inheriting
+    field membership for each.
+
+    Args:
+        node (NavigableString | Tag): the HTML node being traversed
+        inherited_field (DocumentField): the combined field inherited from the
+            encompassing block
+    """
+    
+    # comments shouldn't contribute
+    
+    # text nodes contribute with inherited fields
+    
+    # non-element nodes are irrelevant
+    
+    # ignoring non-text tags
+    
+    # potentially inheriting field membership
+    
+    # adding separation if this is a block
+    
+    # (special case for break tag)
+    
+    # recursing into child nodes
+    
+    # separating at this level
+
+
 def parse_structured_html(html_content: str) -> StructuredParsedContent:
     """
     Extracts webpage text with HTML field membership extracted in document
@@ -231,3 +262,21 @@ def parse_structured_html(html_content: str) -> StructuredParsedContent:
     text_parts: list[str] = []
     field_spans: list[FieldSpan] = []
     text_length = 0
+    
+    # extracting every token within the document body
+    _visit(soup, DocumentField.BODY)
+    
+    # counting the length of the full text with trailing whitespace removed
+    text = "".join(text_parts.rstrip())
+    final_length = len(text)
+    
+    # clipping spans to the final text length
+    final_spans = tuple(
+        FieldSpan(
+            start = span.start,
+            end = min(span.end, final_length),
+            fields = span.fields
+        )
+        for span in field_spans
+        if span.start < final_length
+    )
