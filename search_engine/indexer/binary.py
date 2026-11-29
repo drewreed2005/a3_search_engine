@@ -14,8 +14,12 @@ binary.py - varint encoding and binary file header definitions for index
 import struct
 
 MAX_UINT7 = 0x7F                # 2^7 - 1
-VARINT_CONTINUE = 0x80     # 2^7
 MAX_UINT64 = (1 << 64) - 1      # 2^64 - 1
+SINGLE_1_BIT = 0x01
+VARINT_CONTINUE = 0x80          # 2^7
+VARINT_NUM_BYTES = 10
+VARINT_FINAL_BYTE_INDEX = VARINT_NUM_BYTES - 1
+VARINT_VALUE_BITS = 7
 
 
 # we start by defining the binary file header to instruct reading
@@ -66,7 +70,53 @@ def encode_varint(value: int) -> bytes:
     encoded = bytearray()
     while value >= VARINT_CONTINUE:
         encoded.append((value & MAX_UINT7) | VARINT_CONTINUE)
-        value >>= 7 # 7-bit right shift
+        value >>= VARINT_VALUE_BITS # 7-bit right shift
     
+    # appending the final cut-off value (no need for special processing by now)
     encoded.append(value)
     return bytes(encoded)
+
+
+def decode_varint(data: bytes | memoryview, offset: int = 0) -> tuple[int, int]:
+    """
+    Decodes a given unsigned 64-bit varint, providing its value and the offset
+    following it.
+    
+    Args:
+        data (bytes | memoryview): the varint value to be decoded
+        offset (int, optional): starting offset into the varint; defaults to 0
+    
+    Returns:
+        int: the decoded varint's value
+        int: the offset immediately after this value
+    """
+    
+    # validating given offset
+    if offset < 0 or offset >= len(data):
+        raise ValueError("Varint offset is outside the available data")
+    
+    # starting value at 0 for calculation
+    value = 0
+    
+    for byte_index in range(VARINT_NUM_BYTES):
+        # validating that the varint has not been truncated early
+        if offset >= len(data):
+            raise ValueError("Truncated varint")
+        
+        # traversing each byte
+        byte = data[offset]
+        offset += 1
+        
+        # unsigned 64-bit int can use at most one bit of its 10th byte
+        if byte_index == VARINT_FINAL_BYTE_INDEX and byte > SINGLE_1_BIT:
+            raise ValueError("Varint exceeds the unsigned 64-bit range")
+        
+        # adding to the cumulative varint value with bitwise OR
+        value |= (byte & MAX_UINT7) << (VARINT_VALUE_BITS * byte_index)
+        # returning the value if we have reached a non-continue bit
+        if not byte & VARINT_CONTINUE:
+            return value, offset
+    
+    # if we exceeded the varint range with no non-continue byte, the varint is
+    # invalid or oversized
+    raise ValueError("Invalid or oversized varint")
