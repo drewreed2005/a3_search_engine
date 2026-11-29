@@ -13,6 +13,11 @@ binary.py - varint encoding and binary file header definitions for index
 
 import struct
 
+MAX_UINT7 = 0x7F                # 2^7 - 1
+VARINT_CONTINUE = 0x80     # 2^7
+MAX_UINT64 = (1 << 64) - 1      # 2^64 - 1
+
+
 # we start by defining the binary file header to instruct reading
 
 # header string here will define the format
@@ -39,3 +44,29 @@ POSTINGS_MAGIC = b"A3PS"        # Assignment 3 PoStings
 GRAPH_MAGIC = b"A3GR"           # Assignment 3 GRaph
 PAGERANK_MAGIC = b"A3PR"        # Assignment 3 PageRank
 
+
+def encode_varint(value: int) -> bytes:
+    """
+    Encodes an unsigned 64-bit integer as a variable length integer.
+    
+    Args:
+        value (int): the 64-bit integer to be encoded
+    
+    Returns:
+        bytes: the varint-format encoded value
+    """
+    
+    # enforcing encoding types for safety
+    if not isinstance(value, int):
+        raise TypeError("Varint value must be an integer")
+    if value < 0 or value > MAX_UINT64:
+        raise ValueError(f"Varint value must be between 0 and {MAX_UINT64}.")
+    
+    # creating and filling the encoding structure
+    encoded = bytearray()
+    while value >= VARINT_CONTINUE:
+        encoded.append((value & MAX_UINT7) | VARINT_CONTINUE)
+        value >>= 7 # 7-bit right shift
+    
+    encoded.append(value)
+    return bytes(encoded)
