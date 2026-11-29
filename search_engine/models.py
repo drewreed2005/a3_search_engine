@@ -161,6 +161,8 @@ class DocumentMetadata:
     Represents metadata associated with an indexed document
     """
     
+    # this will be the actual document ID association
+    # separate from source_id in Document (see indexer/document.py)
     doc_id: int
     url: str
     token_count: int
@@ -174,3 +176,23 @@ class DocumentMetadata:
         
         if self.token_count < 0:
             raise ValueError(f"Token count cannot be negative (was {self.token_count}).")
+
+
+@dataclass(frozen = True)
+class ExtractedLinks:
+    """
+    Raw hyperlink references extracted from a document's HTML, not yet resolved
+    to absolute URLs.
+    """
+    
+    base_href: str | None
+    hrefs: tuple[str, ...]
+    
+    def __post_init__(self) -> None:
+        # basic type checking to validate for parser
+        if self.base_href is not None and not isinstance(self.base_href, str):
+            raise TypeError("base_href must be a string or None")
+        if not isinstance(self.hrefs, tuple):
+            raise TypeError("hrefs must be a tuple")
+        if any(not isinstance(href, str) for href in self.hrefs):
+            raise TypeError("Every hyperlink reference must be a string")
