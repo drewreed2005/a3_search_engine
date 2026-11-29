@@ -26,6 +26,24 @@ Lexicon = dict[str, tuple[int, int, int]]
 DocumentLookup = dict[int, tuple[str, int]]
 
 
+FINAL_INDEX_DATABASE_CREATE_SCRIPT = \
+    """
+    CREATE TABLE documents (
+        doc_id INTEGER PRIMARY KEY,
+        url TEXT NOT NULL UNIQUE,
+        token_count INTEGER NOT NULL CHECK (token_count >= 0)
+    );
+    
+    CREATE TABLE terms (
+        term TEXT PRIMARY KEY,
+        offset INTEGER NOT NULL CHECK (offset >= 0),
+        length INTEGER NOT NULL CHECK (length > 0),
+        df INTEGER NOT NULL CHECK (df > 0)
+    ) WITHOUT ROWID;
+    """
+
+
+
 def initialize_final_database(connection: sqlite3.Connection) -> None:
     """
     Initializes a new final index database. The database stores document
@@ -36,7 +54,7 @@ def initialize_final_database(connection: sqlite3.Connection) -> None:
     Args:
         connection (sqlite3.Connection): SQLite3 connection used for creation
     """
-    
+    connection.executescript(FINAL_INDEX_DATABASE_CREATE_SCRIPT)
 
 
 def initialize_partial_database(connection: sqlite3.Connection) -> None:
