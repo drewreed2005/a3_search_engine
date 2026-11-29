@@ -18,7 +18,7 @@ storage_schema.py - defines SQLite schemas used by the indexer
 # small fragments of JSON will not be as performant as querying SQL, which i
 # had theorized before but not moved forward with implementing
 #
-# this file defines the sqlite schema for the partial and final index tables
+# this file defines the sqlite schema for the final and partial index tables
 
 import sqlite3
 
@@ -42,14 +42,24 @@ FINAL_INDEX_DATABASE_CREATE_SCRIPT = \
     ) WITHOUT ROWID;
     """
 
+PARTIAL_INDEX_DATABASE_CREATE_SCRIPT = \
+    """
+    CREATE TABLE postings (
+        term TEXT PRIMARY KEY,
+        df INTEGER NOT NULL CHECK (df > 0),
+        data BLOB NOT NULL
+            CHECK (
+                typeof(data) = 'blob'
+                AND length(data) > 0
+            )
+    ) WITHOUT ROWID;
+    """
 
 
 def initialize_final_database(connection: sqlite3.Connection) -> None:
     """
     Initializes a new final index database. The database stores document
-    metadata, term locations in postings.bin, and format metadata. The lexicon
-    is loaded into memory by the search application at startup rather than
-    queried for every search term.
+    metadata, term locations in postings.bin, and format metadata.
     
     Args:
         connection (sqlite3.Connection): SQLite3 connection used for creation
@@ -65,12 +75,12 @@ def initialize_partial_database(connection: sqlite3.Connection) -> None:
     Args:
         connection (sqlite3.Connection): SQLite3 connection used for creation
     """
-    
+    connection.executescript(PARTIAL_INDEX_DATABASE_CREATE_SCRIPT)
 
 
 def load_runtime_lexicon(connection: sqlite3.Connection) -> Lexicon:
     """
-    Load the lexicon into a compact in-memory dictionary. Each value is
+    Loads the lexicon into a compact in-memory dictionary. Each value is
     (offset, length, df).
     
     Args:
@@ -81,7 +91,7 @@ def load_runtime_lexicon(connection: sqlite3.Connection) -> Lexicon:
 
 def load_runtime_documents(connection: sqlite3.Connection) -> DocumentLookup:
     """
-    Load document metadata into memory. Each value is (url, token_count),
+    Loads document metadata into memory. Each value is (url, token_count),
     indexed by final doc_id.
     
     Args:
