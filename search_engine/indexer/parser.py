@@ -14,6 +14,9 @@ from bs4 import (
     XMLParsedAsHTMLWarning,
 )
 
+from search_engine.models import DocumentField
+
+IGNORE_FILTER = "ignore"
 LXML_PARSER = "lxml"
 # text within these tags will be considered important
 IMPORTANT_TAGS = frozenset(["b", "strong", "title", "h1", "h2", "h3"])
@@ -23,12 +26,12 @@ NON_TEXT_TAGS = ("script", "style", "meta", "base")
 # ignoring XMLParsedAsHTML warning; switching to XML parsing could affect
 # how malformed HTML is interpreted
 warnings.filterwarnings(
-    "ignore",
+    IGNORE_FILTER,
     category = XMLParsedAsHTMLWarning
 )
 # ignoring this other unnecessary warning
 warnings.filterwarnings(
-    "ignore",
+    IGNORE_FILTER,
     category = MarkupResemblesLocatorWarning
 )
 
@@ -46,6 +49,36 @@ class ParsedContent:
     
     text: str
     important_text: str
+
+
+@dataclass(frozen = True)
+class FieldSpan:
+    """
+    Represents a range of character positions associated with one or more HTML
+    document fields.
+    
+    Attributes:
+        start (int): inclusive starting character offset in the text
+        end (int): exclusive ending character offset in the text
+        fields (DocumentField): document fields associated with this range
+    """
+    
+    start: int
+    end: int
+    fields: DocumentField
+    
+    def __post_init__(self) -> None:
+        if self.start < 0:
+            raise ValueError(
+                f"Field span start position cannot be negative (was {self.start}).")
+        
+        if self.end <= self.start:
+            raise ValueError(
+                f"Field span must have positive length (was {self.end - self.start})."
+            )
+        
+        if not self.fields & DocumentField.BODY:
+            raise ValueError("Every field span must belong to BODY.")
 
 
 def is_important_text(text_node: NavigableString) -> bool:
