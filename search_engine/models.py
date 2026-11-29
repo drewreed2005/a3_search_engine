@@ -47,3 +47,17 @@ class TokenOccurrence:
     term: str
     position: int
     fields: DocumentField # IntFlag enum represents multiple simultaneously
+    
+    # (the same lecture i learned about dataclass from also taught about
+    #  common __post_init__ validation behaviors, so it seemed fitting here;
+    #  we're also defining the position limitations here slightly)
+    def __post_init__(self):
+        if not self.term:
+            raise ValueError("Token term cannot be empty.")
+        
+        if self.position < 0:
+            raise ValueError(f"Token position cannot be negative (was {self.position}).")
+        
+        # bitwise AND to confirm the mechanics of DocumentField
+        if not self.fields & DocumentField.BODY:
+            raise ValueError("Every token occurrence must belong to BODY.")
