@@ -55,6 +55,9 @@ PARTIAL_INDEX_DATABASE_CREATE_SCRIPT = \
     ) WITHOUT ROWID;
     """
 
+LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
+DOCUMENT_SELECTION_SCRIPT = "SELECT doc_id, url, token_count FROM documents"
+
 
 def initialize_final_database(connection: sqlite3.Connection) -> None:
     """
@@ -86,7 +89,12 @@ def load_runtime_lexicon(connection: sqlite3.Connection) -> Lexicon:
     Args:
         connection (sqlite3.Connection): SQLite3 connection used for loading
     """
-    
+    return {
+        term: (offset, length, df)
+        for term, offset, length, df in connection.execute(
+            LEXICON_SELECTION_SCRIPT
+        )
+    }
 
 
 def load_runtime_documents(connection: sqlite3.Connection) -> DocumentLookup:
@@ -97,4 +105,9 @@ def load_runtime_documents(connection: sqlite3.Connection) -> DocumentLookup:
     Args:
         connection (sqlite3.Connection): SQLite3 connection used for loading
     """
-    
+    return {
+        doc_id: (url, token_count)
+        for doc_id, url, token_count in connection.executescript(
+            DOCUMENT_SELECTION_SCRIPT
+        )
+    }
