@@ -274,7 +274,7 @@ class _HTMLTextExtractor:
         # otherwise, just appending the range normally
         else:
             self.field_spans.append(
-                FieldSpan(start = start, end = end, field = fields)
+                FieldSpan(start = start, end = end, fields = fields)
             )
         
         # updating the parsed text length for the next append process
@@ -357,7 +357,7 @@ class _HTMLTextExtractor:
         self._visit(soup, DocumentField.BODY)
         
         # counting the length of the full text with trailing whitespace removed
-        text = "".join(self.text_parts.rstrip())
+        text = "".join(self.text_parts).rstrip()
         final_length = len(text)
         
         # clipping spans to the final text length
