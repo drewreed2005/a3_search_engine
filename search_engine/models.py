@@ -132,3 +132,22 @@ class Posting:
             int: the number of term occurrences within this document
         """
         return len(self.occurrences)
+    
+    def field_tf(self, field: DocumentField) -> int:
+        """
+        Returns the number of occurrences of terms belonging to a given HTML
+        document field for this posting.
+        
+        Args:
+            field (DocumentField): the field for which tokens are counted
+
+        Returns:
+            int: the number of term occurrences within the specified field
+        """
+        # summing without generating an entirely new structure to check length
+        return sum(
+            1
+            for occurrence in self.occurrences
+            if occurrence.fields & field
+        )
+# this updated postings model will allow phrase- and proximity-based scoring
