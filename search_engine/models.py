@@ -118,3 +118,17 @@ class Posting:
         positions = [occurrence.position for occurrence in self.occurrences]
         if positions != sorted(set(positions)):
             raise ValueError("Posting positions must be strictly increasing.")
+    
+    
+    # more heavy lifting from the dataclasses lecture content
+    # (deriving term frequency per posting with this property)
+    @property
+    def tf(self) -> int:
+        """
+        Posting property representing the total number of term occurrences in
+        this document.
+        
+        Returns:
+            int: the number of term occurrences within this document
+        """
+        return len(self.occurrences)
