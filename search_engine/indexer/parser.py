@@ -20,11 +20,15 @@ from search_engine.models import DocumentField
 
 IGNORE_FILTER = "ignore"
 LXML_PARSER = "lxml"
+COLLECTIVE_WHITESPACE_PATTERN = r"\s+"
+SINGLE_SPACE = " "
+BREAK_TAG_NAME = "br"
+
 # text within these tags will be considered important
 IMPORTANT_TAGS = frozenset(["b", "strong", "title", "h1", "h2", "h3"])
+
 # text within these tags won't be considered at all
 NON_TEXT_TAGS = ("script", "style", "meta", "base")
-
 # associating HTML tags with their corresponding DocumentField representation
 FIELD_TAGS = {
     "title": DocumentField.TITLE,
@@ -47,9 +51,6 @@ BLOCK_TAGS = frozenset({
     "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p",
     "pre", "section", "table", "tr", "ul"
 })
-
-COLLECTIVE_WHITESPACE_PATTERN = r"\s+"
-SINGLE_SPACE = " "
 
 # ignoring XMLParsedAsHTML warning; switching to XML parsing could affect
 # how malformed HTML is interpreted
@@ -218,10 +219,12 @@ class _HTMLTextExtractor:
     throughout traversal.
     """
     
+    
     def __init__(self):
         self.text_parts: list[str] = []
         self.field_spans: list[FieldSpan] = []
         self.text_length: int = 0
+    
     
     def _append_segment(self, segment: str, fields: DocumentField) -> None:
         """
@@ -277,6 +280,17 @@ class _HTMLTextExtractor:
         # updating the parsed text length for the next append process
         self.text_length = end
     
+    
+    def _append_separator(self) -> None:
+        """
+        Appends a single-space separator to ensure separate block elements do
+        not concatenate their text.
+        """
+        
+        if self.text_length and not self.text_parts[-1].endswith(SINGLE_SPACE):
+            self._append_segment(SINGLE_SPACE, DocumentField.BODY)
+    
+    
     def _visit(self, node: NavigableString | Tag, inherited_fields: DocumentField) -> None:
         """
         Recursively traverses an HTML node and its descendents, inheriting
@@ -298,19 +312,35 @@ class _HTMLTextExtractor:
             return
         
         # other non-element nodes are irrelevant
+        if not isinstance(node, Tag):
+            return
+        
+        tag_name = node.name.lower()
         
         # ignoring non-text tags
+        if tag_name in NON_TEXT_TAGS:
+            return
         
-        # potentially inheriting field membership
-        
+        # potentially inheriting field membership with bitwise OR
+        fields = inherited_fields | FIELD_TAGS.get(
+            tag_name, DocumentField(0)
+        )
+        is_block = tag_name in BLOCK_TAGS or tag_name == BREAK_TAG_NAME
         # adding separation if this is a block
-        
-        # (special case for break tag)
+        if is_block:
+            self._append_separator()
+        # (if this is a break tag, no need to search inward; we are done)
+        if tag_name == BREAK_TAG_NAME:
+            return
         
         # recursing into child nodes
+        for child in node.children:
+            self._visit(child, fields)
         
         # separating at this level
-        
+        if is_block:
+            self._append_separator()
+    
     
     def extract(self, soup: BeautifulSoup) -> StructuredParsedContent:
         """
