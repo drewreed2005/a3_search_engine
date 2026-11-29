@@ -61,3 +61,20 @@ class TokenOccurrence:
         # bitwise AND to confirm the mechanics of DocumentField
         if not self.fields & DocumentField.BODY:
             raise ValueError("Every token occurrence must belong to BODY.")
+
+
+@dataclass(frozen = True)
+class PostingOccurrence:
+    """
+    Represents one occurrence of a term within a posting.
+    """
+    
+    position: int
+    fields: DocumentField
+    
+    def __post_init__(self) -> None:
+        if self.position < 0:
+            raise ValueError(f"Posting position cannot be negative (was {self.position}).")
+        
+        if not self.fields & DocumentField.BODY:
+            raise ValueError("Every posting occurrence must belong to BODY.")
