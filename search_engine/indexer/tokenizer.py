@@ -11,6 +11,9 @@ from collections.abc import Iterator
 # using Porter stemming as recommended
 from nltk.stem import PorterStemmer
 
+from search_engine.indexer.parser import StructuredParsedContent
+from search_engine.models import DocumentField, TokenOccurrence
+
 # note: tokens are defined as all "alphanumeric sequences" in the dataset, so
 #       this is the definition used by this tokenizer
 
@@ -67,3 +70,25 @@ def count_terms(text: str) -> Counter[str]:
     # Counter very efficiently aggregates repeated terms
     # so it's definitely the right choice of structure for this purpose
     return Counter(tokenize(text))
+
+
+# should result in time complexity of O(T + S)
+# where T = number of tokens and S = number of field spans
+def tokenize_document(
+    parsed_content: StructuredParsedContent
+) -> Iterator[TokenOccurrence]:
+    """
+    Tokenizes structured document content into position- and field-aware token
+    occurrences, where each token receives a zero-based position in the full
+    document token sequence. Associated fields are determined by the character
+    spans that overlap its original unstemmed text.
+
+    Args:
+        parsed_content (StructuredParsedContent): extracted document text and
+            its associated HTML field spans
+
+    Yields:
+        TokenOccurrence: objects containing each token's stemmed term, position
+            in the document, and associated HTML fields
+    """
+    
