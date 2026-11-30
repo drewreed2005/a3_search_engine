@@ -2,11 +2,9 @@
 builder.py - builds in-memory inverted index from webpage documents
 '''
 
-from collections import Counter
-
 from search_engine.indexer.document import Document
-from search_engine.indexer.parser import parse_html, parse_structured_html
-from search_engine.indexer.tokenizer import count_terms, tokenize_document
+from search_engine.indexer.parser import parse_structured_html
+from search_engine.indexer.tokenizer import tokenize_document
 from search_engine.models import Posting, PostingOccurrence
 
 # (creating type aliases for readability)
@@ -61,7 +59,7 @@ def build_document_postings(document: Document,
     document_postings = {
         term: Posting(
             doc_id = doc_id,
-            occurrences = tuple[occurrences]
+            occurrences = tuple(occurrences)
         )
         for term, occurrences in occurrences_by_term.items()
     }
@@ -69,100 +67,41 @@ def build_document_postings(document: Document,
     return document_postings, token_count
 
 
-def _get_invalid_frequency_term(term_frequencies: Counter,
-        important_frequencies: Counter) -> str | None:
+def add_document_to_index(document: Document, doc_id: int,
+        inverted_index: InvertedIndex) -> int:
     """
-    Verifies that the frequency of each important term is less than or equal to
-    its frequency in the general term frequencies, since important frequencies
-    are a subset of general frequencies. Returns first invalid frequency term.
+    Adds one document's postings to a single batch inverted index. Postings for
+    each term must be in strictly increasing document ID order. Returns the
+    total number of token occurrences in the document, counting duplicates.
 
     Args:
-        term_frequencies (Counter): Counter object associating terms with their
-            frequencies
-        important_frequencies (Counter): Counter object associating terms found
-            in important HTML elements with their frequencies
-    
-    Returns:
-        str | None: first invalid frequency term (or None if none found)
-    """
-    # validation time required scales with number of important terms
-    for term, important_tf in important_frequencies.items():
-        total_tf = term_frequencies.get(term, 0)
-        if important_tf > total_tf:
-            return term
-    
-    # returning none to indicate no invalid frequencies found
-    return None
-
-
-def _get_valid_term_frequencies(document: Document) -> tuple[Counter[str], Counter[str]]:
-    """
-    Parses the given document and validates term frequencies associated with
-    its textual data. Returns valid term frequencies and important frequencies.
-
-    Args:
-        document (Document): webpage document to process
+        document (Document): the source webpage document to process
+        doc_id (int): the document's final admitted ID
+        inverted_index (InvertedIndex): batch inverted index to update
 
     Returns:
-        Counter[str]: first Counter in tuple is total term frequencies
-        Counter[str]: second Counter in tuple is important term frequencies
-    
-    Raises:
-        ValueError: indicates that invalid term frequencies were found in
-            parsing (important frequency exceeded general frequency)
+        int: total number of token occurrences in the document
     """
     
-    # extracting general and important text
-    parsed_content = parse_html(document.content)
+    # building the postings for this one document
+    document_postings, token_count = build_document_postings(document, doc_id)
     
-    # counting stemmed terms independently for both collections of text
-    term_frequencies = count_terms(parsed_content.text)
-    important_frequencies = count_terms(parsed_content.important_text)
-    
-    # important text must be a subset of general text (not separate)
-    invalid = _get_invalid_frequency_term(term_frequencies, important_frequencies)
-    if invalid is not None:
-        raise ValueError(
-            f"Important frequency exceeds total frequency for "
-            f"term \"{invalid}\" in document with ID {document.source_id}"
-        )
-    
-    # returning validated frequencies
-    return term_frequencies, important_frequencies
-
-
-def add_document_to_index(document: Document,
-        inverted_index: InvertedIndex) -> None:
-    """
-    Processes one webpage document and adds its postings to the inverted index.
-
-    Args:
-        document (Document): webpage document to process
-        inverted_index (InvertedIndex): in-memory inverted index to update
-    
-    Raises:
-        ValueError: indicates that invalid term frequencies were found or that
-            posting document ID order was violated
-    """
-    # getting and validating term frequencies (raises ValueError if invalid)
-    term_frequencies, important_frequencies = (
-        _get_valid_term_frequencies(document)
-    )
-    
-    # creating a posting for each term in this document
-    for term, total_tf in term_frequencies.items():
-        # if there is no important instance of the term, it has frequency 0
-        important_tf = important_frequencies.get(term, 0)
+    # validating affected terms before modification
+    # (we wouldn't want to modify an existing index invalidly, bricking it)
+    for term in document_postings:
+        existing_postings = inverted_index.get(term)
         
-        # getting existing list of postings, which may be empty
-        postings = inverted_index.setdefault(term, [])
-        
-        # ensuring that sorted postings have been maintained for merging
-        if postings and postings[-1][0] >= document.source_id:
+        if existing_postings and existing_postings[-1].doc_id >= doc_id:
+            previous_doc_id = existing_postings[-1].doc_id
             raise ValueError(
-                f"Received document {document.source_id} after document "
-                f"{postings[-1][0]} for term '{term}'. "
-                f"(Documents should be added in strictly increasing order of ID)"
+                f"Received document with ID {doc_id} after document with ID "
+                f"{previous_doc_id} for term \"{term}\". "
+                "(Documents must be added in strictly increasing final "
+                "document ID order.)"
             )
-        
-        postings.append((document.source_id, total_tf, important_tf))
+    
+    # appending the document's postings once validation has passed
+    for term, posting in document_postings.items():
+        inverted_index.setdefault(term, []).append(posting)
+    
+    return token_count
