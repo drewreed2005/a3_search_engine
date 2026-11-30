@@ -4,6 +4,7 @@ storage.py - handles serialization and merging of inverted index data
 
 import heapq
 import json
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, TextIO
@@ -15,6 +16,8 @@ from search_engine.indexer.storage_schema import (
     get_connection,
     initialize_partial_database,
     insert_postings,
+    validate_postings_format_version,
+    validate_schema_version,
 )
 
 # heap entries in the merge logic contain term, source file index, and postings
@@ -162,9 +165,23 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
     final_database_path.parent.mkdir(parents = True, exist_ok = True)
     postings_path.parent.mkdir(parents = True, exist_ok = True)
     
-            # establishing connections
+    partial_connections: list[sqlite3.Connection] = []
+    final_connection: sqlite3.Connection | None = None
+    
+    try:
+        # establishing connections
+        for partial_path in partial_paths:
+            connection = get_connection(partial_path)
 
             # validating all partial databases
+            try:
+                validate_schema_version(connection)
+                validate_postings_format_version(connection)
+            except Exception:
+                connection.close()
+                raise
+            
+            partial_connections.append(connection)
 
         # creating the final index database
 
@@ -187,8 +204,24 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
     # committing and returning
     
     # handling SQL exceptions
+    except Exception:
+        # incomplete final indexes must never be mistakeable for valid ones
+        if final_connection is not None:
+            final_connection.rollback()
+        # explicitly deleting unfinished files
+        for output_path in (final_database_path, postings_path):
+            if output_path.exists():
+                output_path.unlink()
+        
+        raise
     
     # ensuring all connections are closed even if an exception occurs
+    finally:
+        if final_connection is not None:
+            final_connection.close()
+        
+        for connection in partial_connections:
+            connection.close()
 
 
 def write_document_metadata_record(document: Document,
