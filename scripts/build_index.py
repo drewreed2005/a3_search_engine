@@ -6,12 +6,8 @@ import argparse
 from pathlib import Path
 
 from search_engine.indexer.pipeline import (
-    DOCUMENTS_FILE_NAME,
-    DOCUMENTS_INDEXED_KEY,
-    LEXICON_FILE_NAME,
-    PARTIAL_INDEXES_KEY,
+    INDEX_DATABASE_FILE_NAME,
     POSTINGS_FILE_NAME,
-    UNIQUE_TERMS_KEY,
     build_index,
 )
 
@@ -48,13 +44,15 @@ def main() -> None:
     index_directory = Path(INDEX_DIRECTORY_NAME)
     
     # building index with default documents per partial index flush (10,000)
-    results_summary = build_index(data_directory, index_directory, should_log = args.log)
+    indexing_summary = build_index(data_directory, index_directory,
+            should_log = args.log)
     
     # measuring the sizes of final index files
     index_files = {
-        "Lexicon": index_directory / LEXICON_FILE_NAME,
-        "Postings": index_directory / POSTINGS_FILE_NAME,
-        "Document metadata": index_directory / DOCUMENTS_FILE_NAME
+        "SQLite index (lexicon + documents)": (
+            index_directory / INDEX_DATABASE_FILE_NAME
+        ),
+        "Postings": index_directory / POSTINGS_FILE_NAME
     }
     file_sizes_in_bytes = {
         name: path.stat().st_size
@@ -64,9 +62,9 @@ def main() -> None:
     
     # printing measured metrics
     print("\nIndexing completed.")
-    print(f"Documents indexed: {results_summary[DOCUMENTS_INDEXED_KEY]:,}")
-    print(f"Partial indexes created: {results_summary[PARTIAL_INDEXES_KEY]:,}")
-    print(f"Unique terms: {results_summary[UNIQUE_TERMS_KEY]:,}")
+    print(f"Documents indexed: {indexing_summary.documents_indexed:,}")
+    print(f"Partial indexes created: {indexing_summary.partial_indexes:,}")
+    print(f"Unique terms: {indexing_summary.unique_terms:,}")
     
     print("\nFinal index file sizes:")
     for name, size_bytes in file_sizes_in_bytes.items():
