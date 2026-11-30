@@ -124,12 +124,12 @@ ORDERED_LINK_REFERENCE_SELECTION_SCRIPT = \
     SELECT
         sources.source_doc_id,
         sources.base_href,
-        references.link_order,
-        referenes.href
+        references_table.link_order,
+        references_table.href
     FROM link_sources AS sources
-    LEFT JOIN link_references AS references
-        ON sources.source_doc_id = references.source_doc_id
-    ORDER BY sources.source_doc_id, references.link_order
+    LEFT JOIN link_references AS references_table
+        ON sources.source_doc_id = references_table.source_doc_id
+    ORDER BY sources.source_doc_id, references_table.link_order
     """
 
 METADATA_INSERTION_SCRIPT = "INSERT INTO metadata (key, value) VALUES (?, ?)"
@@ -400,7 +400,7 @@ def insert_document_links(connection: sqlite3.Connection, doc_id: int,
     )
     
     # inserting link reference data
-    connection.execute(
+    connection.executemany(
         LINK_REFERENCE_INSERTION_SCRIPT,
         [
             (doc_id, link_order, href)
