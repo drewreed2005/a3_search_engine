@@ -19,7 +19,6 @@ storage_schema.py - defines SQLite schemas used by the indexer
 # similarly here, and will be held in memory for direct access
 
 import sqlite3
-
 from pathlib import Path
 
 Lexicon = dict[str, tuple[int, int, int]]
@@ -84,6 +83,12 @@ POSTINGS_INSERTION_SCRIPT = \
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
 DOCUMENT_SELECTION_SCRIPT = "SELECT doc_id, url, token_count FROM documents"
 SCHEMA_VERSION_SELECTION_SCRIPT = "SELECT value FROM metadata WHERE key = 'schema_version'"
+POSTINGS_FORMAT_VERSION_SELECTION_SCRIPT = \
+    """
+    SELECT value
+    FROM metadata
+    WHERE key = 'postings_format_version'
+    """
 
 
 def get_connection(path: Path) -> sqlite3.Connection:
@@ -193,6 +198,20 @@ def validate_schema_version(connection: sqlite3.Connection) -> None:
     row = connection.execute(SCHEMA_VERSION_SELECTION_SCRIPT).fetchone()
     if row is None or int(row[0]) != SCHEMA_VERSION:
         raise ValueError("Unsupported or missing index schema version.")
+
+
+def validate_postings_format_version(connection: sqlite3.Connection) -> None:
+    """
+    Rejects databases using an unsupported postings format version.
+
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for validation
+    """
+    row = connection.execute(
+        POSTINGS_FORMAT_VERSION_SELECTION_SCRIPT
+    ).fetchone()
+    if row is None or int(row[0]) != POSTINGS_FORMAT_VERSION:
+        raise ValueError("Unsupported or missing postings format version.")
 
 
 def insert_posting(connection: sqlite3.Connection, term: str, df: int,
