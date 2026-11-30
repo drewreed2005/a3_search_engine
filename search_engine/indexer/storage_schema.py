@@ -21,6 +21,8 @@ storage_schema.py - defines SQLite schemas used by the indexer
 import sqlite3
 from pathlib import Path
 
+from search_engine.models import ExtractedLinks
+
 Lexicon = dict[str, tuple[int, int, int]]
 DocumentLookup = dict[int, tuple[str, int]]
 
@@ -81,6 +83,18 @@ DOCUMENT_METADATA_STAGING_CREATE_SCRIPT = \
         url TEXT NOT NULL UNIQUE,
         token_count INTEGER NOT NULL CHECK (token_count >= 0)
     );
+
+    CREATE TABLE link_sources (
+        source_doc_id INTEGER PRIMARY KEY,
+        base_href TEXT
+    );
+
+    CREATE TABLE link_references (
+        source_doc_id INTEGER NOT NULL,
+        link_order INTEGER NOT NULL CHECK (link_order >= 0),
+        href TEXT NOT NULL,
+        PRIMARY KEY (source_doc_id, link_order)
+    ) WITHOUT ROWID;
     """
 
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
