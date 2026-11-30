@@ -12,6 +12,7 @@ from search_engine.indexer.builder import InvertedIndex, Posting
 from search_engine.indexer.document import Document
 from search_engine.indexer.posting_codec import encode_postings
 from search_engine.indexer.storage_schema import (
+    get_connection,
     initialize_partial_database,
     insert_posting,
 )
@@ -82,7 +83,29 @@ def write_partial_index(inverted_index: InvertedIndex, output_path: Path) -> Non
     output_path.parent.mkdir(parents = True, exist_ok = True)
     
     # performing the postings data insertion
+    try:
+        with get_connection(output_path) as connection:
+            # initializing this partial database
+            initialize_partial_database(connection)
+            
+            # looping each term in order
+            for term in sorted(inverted_index):
+                postings = inverted_index[term]
+                encoded_postings = encode_postings(postings)
+                # performing the actual database insertion
+                insert_posting(
+                    connection,
+                    term = term,
+                    df = len(postings),
+                    postings_data = encoded_postings
+                )
     
+    except Exception:
+        # making sure not to leave a partially-written database
+        # (that could be mistaken for a successfully completed partial index)
+        if output_path.exists():
+            output_path.unlink()
+        raise
 
 
 def _read_next_record(file: TextIO) -> dict[str, Any] | None:
