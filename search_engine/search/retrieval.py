@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from search_engine.indexer.binary import HEADER_SIZE, POSTINGS_MAGIC, decode_header
+from search_engine.indexer.posting_codec import decode_postings
 from search_engine.indexer.storage_schema import (
     POSTINGS_FORMAT_VERSION,
     DocumentLookup,
@@ -109,8 +110,46 @@ class IndexReader:
         Returns:
             tuple[Posting, ...]: a tuple containing all of this term's postings
         """
+        # ensuring the reader is open
+        if self.is_closed():
+            raise ValueError("The index reader is closed.")
+        
+        # getting the term from the lexicon
+        entry = self.lexicon.get(term)
+        if entry is None:
+            return ()
+        offset, length, df = entry
+        
+        # validating the record offsets
+        if offset < HEADER_SIZE or length <= 0 or df <= 0:
+            raise ValueError(f"Invalid postings metadata for term: {term}")
+        if offset + length > self.postings_file_size:
+            raise ValueError(
+                f"Postings range exceeds file bounds for the term: {term}"
+            )
+        
+        # seeking to read the next portion
+        self.postings_file.seek(offset)
+        raw_postings = self.postings_file.read(length)
+        if len(raw_postings) != length:
+            raise OSError(f"Incomplete postings data for term: {term}")
+        
+        # finally returning the decoded data
+        return decode_postings(raw_postings, df)
     
     def close(self) -> None:
+        """
+        Closes the open postings binary file, if applicable.
+        """
         if self.postings_file is not None:
             self.postings_file.close()
             self.postings_file = None
+    
+    def is_closed(self) -> bool:
+        """
+        Returns whether this index reader is closed.
+        
+        Returns:
+            bool: true if the reader is closed; false otherwise
+        """
+        return self.postings_file is None
