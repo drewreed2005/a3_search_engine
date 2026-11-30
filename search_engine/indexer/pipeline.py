@@ -120,6 +120,29 @@ def _create_index_paths(
     return partial_directory, final_database_path, postings_path, staging_path
 
 
+def _flush(inverted_index: InvertedIndex, partial_directory: Path,
+        partial_paths: list[Path]) -> None:
+    """
+    Helper that performs a flush from the inverted memory into an on-disk
+    partial index, logging if necessary.
+    """
+    # performing the flush
+    partial_path = get_partial_index_path(
+        partial_directory, len(partial_paths)
+    )
+    write_partial_index(inverted_index, partial_path)
+    partial_paths.append(partial_path)
+    inverted_index.clear()
+
+
+def _copy_metadata_to_final(staging_connection: sqlite3.Connection,
+        final_database_path: Path) -> None:
+    """
+    Helper that performs the document metadata copying query once the full
+    final database exists.
+    """
+
+
 def build_index(data_directory: Path, index_directory: Path,
         documents_per_partial: int = DEFAULT_DOCUMENTS_PER_PARTIAL,
         should_log: bool = False) -> IndexingSummary:
@@ -196,19 +219,35 @@ def build_index(data_directory: Path, index_directory: Path,
                     print(
                         "Flushing partial index containing "
                         f"{documents_since_flush:,} documents..."
-                    )
-                
-                # performing the flush
-                partial_path = get_partial_index_path(
-                    partial_directory, len(partial_paths)
                 )
-                write_partial_index(inverted_index, partial_path)
-                partial_paths.append(partial_path)
-                inverted_index.clear()
+                _flush(inverted_index, partial_directory, partial_paths)
                 documents_since_flush = 0
-                
                 if should_log:
                     print(f"Partial indexes written: {len(partial_paths):,}")
+        
+        # flushing the final incomplete batch, if it exists
+        if documents_since_flush > 0:
+            print(
+                "Flushing final partial index containing "
+                f"{documents_since_flush:,} documents..."
+            )
+            _flush(inverted_index, partial_directory, partial_paths)
+
+        # merging partial indexes
+        if should_log:
+            print("Merging partial indexes...")
+        unique_terms = merge_partial_indexes(
+            partial_paths,
+            final_database_path,
+            postings_path,
+        )
+        
+        # copying document metadata now that the final database exists
+        if staging_connection is None:
+            raise RuntimeError(
+                "Document staging database was not initialized."
+            )
+        _copy_metadata_to_final(staging_connection, final_database_path)
 
     except Exception:
         # making sure not to leave an incomplete final index that looks usable
