@@ -153,3 +153,21 @@ class IndexReader:
             bool: true if the reader is closed; false otherwise
         """
         return self.postings_file is None
+
+
+# functions for the purposes of using these methods
+
+def read_term_postings(term: str,
+        index_reader: IndexReader) -> tuple[Posting, ...]:
+    """
+    Reads one term's postings using the given index reader object.
+
+    Args:
+        term (str): the term whose postings data is read
+        index_reader (IndexReader): object used for reading postings data
+
+    Returns:
+        tuple[Posting, ...]: all postings associated with the given term
+    """
+    return index_reader.read_term_postings(term)
+
