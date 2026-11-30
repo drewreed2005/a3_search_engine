@@ -140,6 +140,12 @@ ORDERED_LINK_REFERENCE_SELECTION_SCRIPT = \
         ON sources.source_doc_id = references_table.source_doc_id
     ORDER BY sources.source_doc_id, references_table.link_order
     """
+ORDERED_LINK_EDGE_SELECTION_SCRIPT = \
+    """
+    SELECT source_doc_id, target_doc_id
+    FROM link_edges
+    ORDER BY source_doc_id, target_doc_id
+    """
 
 METADATA_INSERTION_SCRIPT = "INSERT INTO metadata (key, value) VALUES (?, ?)"
 POSTINGS_INSERTION_SCRIPT = \
@@ -337,6 +343,22 @@ def get_ordered_link_reference_cursor(
         sqlite3.Cursor: the ordered link reference cursor
     """
     return connection.execute(ORDERED_LINK_REFERENCE_SELECTION_SCRIPT)
+
+
+def get_ordered_link_edge_cursor(
+    connection: sqlite3.Connection
+) -> sqlite3.Cursor:
+    """
+    Returns a cursor with graph edges ordered by source and target document ID.
+
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for cursor
+            creation
+
+    Returns:
+        sqlite3.Cursor: the ordered link edge cursor
+    """
+    return connection.execute(ORDERED_LINK_EDGE_SELECTION_SCRIPT)
 
 
 def insert_postings(connection: sqlite3.Connection, term: str, df: int,
