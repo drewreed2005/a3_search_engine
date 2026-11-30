@@ -14,7 +14,12 @@ from search_engine.indexer.deduplication import (
     DocumentAdmissionStatistics,
     DocumentAdmissionTracker,
 )
-from search_engine.indexer.graph import resolve_staged_link_edges
+from search_engine.indexer.graph import (
+    read_graph,
+    resolve_staged_link_edges,
+    write_graph,
+)
+from search_engine.indexer.pagerank import calculate_pagerank, write_pagerank
 from search_engine.indexer.reader import iter_documents
 from search_engine.indexer.storage import (
     merge_partial_indexes,
@@ -31,10 +36,13 @@ from search_engine.indexer.storage_schema import (
 # defining the default number of documents processed per partial index
 DEFAULT_DOCUMENTS_PER_PARTIAL = 10000
 MIN_DOCUMENTS_PER_PARTIAL = 1
+DOCUMENT_PROGRESS_LOGGING_THRESHOLD = 1000
 
 PARTIAL_INDEX_DIRECTORY_NAME = "partials"
 INDEX_DATABASE_FILE_NAME = "index.sqlite3"
 POSTINGS_FILE_NAME = "postings.bin"
+GRAPH_FILE_NAME = "graph.bin"
+PAGERANK_FILE_NAME = "pagerank.bin"
 DOCUMENT_METADATA_STAGING_FILE_NAME = ".documents_staging.sqlite3"
 
 
@@ -111,16 +119,22 @@ def _create_index_paths(
     partial_directory = index_directory / PARTIAL_INDEX_DIRECTORY_NAME
     partial_directory.mkdir(parents = True, exist_ok = True)
     
-    # forming the final database file path
+    # forming the relevant file paths with their established file names
     final_database_path = index_directory / INDEX_DATABASE_FILE_NAME
-    # forming the postings file path
     postings_path = index_directory / POSTINGS_FILE_NAME
-    # forming the staging database file path
     staging_path = index_directory / DOCUMENT_METADATA_STAGING_FILE_NAME
+    graph_path = index_directory / GRAPH_FILE_NAME
+    pagerank_path = index_directory / PAGERANK_FILE_NAME
     
     # ensuring all output files do not already exist,
     # such as from some earlier indexing
-    for output_path in (final_database_path, postings_path, staging_path):
+    for output_path in (
+        final_database_path,
+        postings_path,
+        staging_path, 
+        graph_path,
+        pagerank_path
+    ):
         if output_path.exists():
             raise FileExistsError(
                 f"Index output file already exists: {output_path}"
@@ -251,7 +265,10 @@ def build_index(data_directory: Path, index_directory: Path,
             documents_since_flush += 1
             
             # logging if necessary
-            if should_log and documents_indexed % 1000 == 0:
+            if (
+                should_log
+                and documents_indexed % DOCUMENT_PROGRESS_LOGGING_THRESHOLD == 0
+            ):
                 print(f"{documents_indexed:,} documents indexed.")
             
             # checking if flushing (and logging) is necessary
