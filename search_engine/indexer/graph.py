@@ -12,6 +12,8 @@ from urllib.parse import urljoin
 from search_engine.indexer.binary import (
     GRAPH_MAGIC,
     HEADER_SIZE,
+    VARINT_CONTINUE,
+    VARINT_NUM_BYTES,
     decode_header,
     decode_varint,
     encode_header,
@@ -337,7 +339,25 @@ def _read_varint(file: BinaryIO) -> int:
     Returns:
         int: the varint value
     """
-    
+    encoded = bytearray()
+
+    for _ in range(VARINT_NUM_BYTES):
+        byte = file.read(GRAPH_READ_BUFFER_SIZE)
+
+        if not byte:
+            raise ValueError("Truncated graph varint.")
+
+        encoded.extend(byte)
+
+        if not byte[0] & VARINT_CONTINUE:
+            value, offset = decode_varint(encoded)
+
+            if offset != len(encoded):
+                raise ValueError("Invalid graph varint.")
+
+            return value
+
+    raise ValueError("Invalid or oversized graph varint.")
 
 
 def read_graph(graph_path: Path) -> dict[int, tuple[int, ...]]:
