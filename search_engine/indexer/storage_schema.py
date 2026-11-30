@@ -26,7 +26,7 @@ from search_engine.models import ExtractedLinks
 Lexicon = dict[str, tuple[int, int, int]]
 DocumentLookup = dict[int, tuple[str, int]]
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 POSTINGS_FORMAT_VERSION = 1
 GRAPH_FORMAT_VERSION = 1
 PAGERANK_FORMAT_VERSION = 1
@@ -58,6 +58,12 @@ FINAL_INDEX_DATABASE_CREATE_SCRIPT = \
         length INTEGER NOT NULL CHECK (length > 0),
         df INTEGER NOT NULL CHECK (df > 0)
     ) WITHOUT ROWID;
+    
+    CREATE TABLE document_norms (
+        doc_id INTEGER PRIMARY KEY
+            REFERENCES documents(doc_id),
+        norm REAL NOT NULL CHECK (norm >= 0)
+    );
     """
 PARTIAL_INDEX_DATABASE_CREATE_SCRIPT = \
     """
@@ -158,10 +164,24 @@ TERM_INSERTION_SCRIPT = \
     INSERT INTO terms (term, offset, length, df)
     VALUES (?, ?, ?, ?)
     """
+DOCUMENT_NORM_INSERTION_SCRIPT = \
+    """
+    INSERT INTO document_norms (doc_id, norm)
+    VALUES (?, ?)
+    """
 DOCUMENT_INSERTION_SCRIPT = \
     """
     INSERT INTO documents (doc_id, url, token_count)
     VALUES (?, ?, ?)
+    """
+MISSING_DOCUMENT_NORMS_INSERTION_SCRIPT = \
+    """
+    INSERT INTO document_norms (doc_id, norm)
+    SELECT documents.doc_id, 0.0
+    FROM documents
+    LEFT JOIN document_norms
+        ON document_norms.doc_id = documents.doc_id
+    WHERE document_norms.doc_id IS NULL
     """
 LINK_SOURCE_INSERTION_SCRIPT = \
     """

@@ -32,7 +32,8 @@ ranking.py - functions for calculating TF-IDF scores and ordering results
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from math import isfinite, log as ln, sqrt
+from math import isfinite, sqrt
+from math import log as ln
 
 from search_engine.indexer.storage_schema import Lexicon
 from search_engine.models import DocumentField, Posting
@@ -72,6 +73,34 @@ def _calculate_log_tf(term_frequency: int) -> float:
         raise ValueError("Term frequency must be positive.")
     
     return 1.0 + ln(term_frequency)
+
+
+def calculate_document_vector_norm(term_frequencies: Iterable[int]) -> float:
+    """
+    Calculates the L2 norm of an unnormalized lnc document vector. Each input
+    frequency represents one distinct term in the document.
+
+    Args:
+        term_frequencies (Iterable[int]): frequencies of all distinct terms
+            in one document
+
+    Returns:
+        float: L2 norm of the document's (log-weighted) vector
+    """
+    squared_length = 0.0
+    term_count = 0
+
+    # summation for length normalization following the in-lecture formula
+    # (cannot paste here but vector L2 norm summation of terms)
+    for term_frequency in term_frequencies:
+        weighted_tf = _calculate_log_tf(term_frequency)
+        squared_length += weighted_tf ** 2
+        term_count += 1
+
+    if term_count == 0:
+        return 0.0
+
+    return sqrt(squared_length)
 
 
 def _calculate_idf(document_count: int, document_frequency: int) -> float:
