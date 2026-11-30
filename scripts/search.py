@@ -5,7 +5,6 @@ scripts/search.py - user-facing console search interface
 import sys
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
-from typing import BinaryIO
 
 from search_engine.indexer.pipeline import (
     INDEX_DATABASE_FILE_NAME,
@@ -112,20 +111,20 @@ def run_search(index_directory: Path, result_limit: int) -> None:
     database_path = index_directory / INDEX_DATABASE_FILE_NAME
     postings_path = index_directory / POSTINGS_FILE_NAME
     
-    lexicon = load_lexicon(lexicon_path)
-    document_urls = load_document_urls(metadata_path)
-    document_count = len(document_urls)
+    # using the open index reader as context manager
+    with IndexReader(database_path, postings_path) as index_reader:
+        document_count = len(index_reader.documents)
+        term_count = len(index_reader.lexicon)
     
-    if document_count == 0:
-        raise ValueError("The document metadata file contains no data.")
+        if document_count == 0:
+            raise ValueError("The document metadata file contains no data.")
     
-    # documenting index stats for transparency and because it's cool
-    print(f"Loaded {document_count:,} documents.")
-    print(f"Loaded {len(lexicon):,} indexed terms.")
-    print("Enter a search query. Use an empty query to quit.")
-    
-    # opening the postings path as raw byte data to use its content efficiently
-    with postings_path.open(READ_BINARY_MODE) as postings_file:
+        # documenting index stats for transparency and because it's cool
+        print(f"Loaded {document_count:,} documents.")
+        print(f"Loaded {term_count:,} indexed terms.")
+        print("Enter a search query. Use an empty query to quit.")
+
+        # main search loop
         while True:
             try:
                 query = input(f"\n{SEARCH_TAG}")
@@ -141,16 +140,7 @@ def run_search(index_directory: Path, result_limit: int) -> None:
                 break
             
             # performing the actual search
-            display_results(
-                search_once(
-                    query,
-                    lexicon,
-                    postings_file,
-                    document_urls,
-                    document_count,
-                    result_limit
-                )
-            )
+            display_results(search_once(query, index_reader, result_limit))
 
 
 def parse_arguments() -> Namespace:
@@ -172,8 +162,8 @@ def parse_arguments() -> Namespace:
         INDEX_DIRECTORY_ARG,
         type = Path,
         default = project_root / DEFAULT_INDEX_DIRECTORY_NAME,
-        help = f"Directory containing {LEXICON_FILE_NAME}, "
-            f"{POSTINGS_FILE_NAME}, and {DOCUMENTS_FILE_NAME}"
+        help = f"Directory containing {INDEX_DATABASE_FILE_NAME} "
+            f"and {POSTINGS_FILE_NAME}"
     )
     parser.add_argument(
         RESULTS_LIMIT_ARG,

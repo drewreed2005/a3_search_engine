@@ -5,7 +5,7 @@ retrieval.py - runtime index access and document retrieval
 # we will get to implementing non-boolean mechanics soon
 
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Self
 
 from search_engine.indexer.binary import HEADER_SIZE, POSTINGS_MAGIC, decode_header
 from search_engine.indexer.posting_codec import decode_postings
@@ -155,6 +155,16 @@ class IndexReader:
             bool: true if the reader is closed; false otherwise
         """
         return self.postings_file is None
+    
+    # supporting context manager functionality
+    def __enter__(self) -> Self:
+        if self.postings_file is None:
+            raise ValueError("Cannot enter a closed IndexReader.")
+        return self
+    
+    def __exit__(self, exception_type: type[BaseException] | None,
+            exception_value: BaseException | None, traceback: object):
+        self.close()
 
 
 # functions for the purposes of using these methods
