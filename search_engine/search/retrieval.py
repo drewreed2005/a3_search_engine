@@ -184,6 +184,52 @@ def read_term_postings(term: str,
     return index_reader.read_term_postings(term)
 
 
+# ranked retrieval
+
+def retrieve_documents_ranked(query_terms: list[str],
+        index_reader: IndexReader) -> DocumentMatches:
+    """
+    Retrieves the union of documents containing at least one query term as
+    candidate documents for ranked retrieval. Does not calculate relevance
+    scores or require every query term to match.
+    
+    Args:
+        query_terms (list[str]): normalized, stemmed query terms
+        index_reader (IndexReader): open runtime index reader object
+
+    Returns:
+        DocumentMatches: candidate documents and their matching postings,
+            ordered by document ID
+    """
+    # empty query cannot produce candidates
+    if not query_terms:
+        return {}
+    
+    lexicon = index_reader.lexicon
+    matches: DocumentMatches = {}
+    
+    # each distinct query term only needs to be retrieved once
+    # (query frequency preserved separately for scoring)
+    unique_terms = dict.fromkeys(query_terms)
+    
+    read_term_postings = index_reader.read_term_postings
+    for term in unique_terms:
+        # missing terms contribute no candidates
+        if term not in lexicon:
+            continue
+        
+        postings = read_term_postings(term)
+        
+        for posting in postings:
+            # accumulates every matching term's posting
+            term_matches = matches.setdefault(posting.doc_id, {})
+            term_matches[term] = posting
+    
+    # posting lists are individually ordered by document ID;
+    # documents across different terms don't need to be globally ordered
+    return dict(sorted(matches.items()))
+
+
 def _get_query_terms_in_retrieval_order(query_terms: list[str],
         lexicon: Lexicon) -> list[str]:
     """
@@ -230,6 +276,7 @@ def _get_matches_for_term(term: str, prior_matches: DocumentMatches,
 
     return updated_matches
 
+# legacy
 
 def retrieve_documents_boolean(query_terms: list[str],
         index_reader: IndexReader) -> DocumentMatches:
