@@ -4,7 +4,7 @@ pagerank.py - calculates and serializes PageRank scores per document
 
 import math
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from search_engine.indexer.binary import (
@@ -16,6 +16,8 @@ from search_engine.indexer.binary import (
 )
 from search_engine.indexer.storage_schema import PAGERANK_FORMAT_VERSION
 
+AdjacencyList = Mapping[int, Sequence[int]]
+
 DEFAULT_DAMPING_FACTOR = 0.85
 DEFAULT_CONVERGENCE_THRESHOLD = 1e-10
 DEFAULT_MAX_ITERATIONS = 100
@@ -23,6 +25,59 @@ DEFAULT_MAX_ITERATIONS = 100
 TEMP_SUFFIX = ".tmp"
 READ_BINARY_MODE = "rb"
 EXCLUSIVE_BINARY_MODE = "xb"
+
+
+def _validate_pagerank_parameters(damping_factor: float,
+        convergence_threshold: float, max_iterations: int) -> None:
+    """
+    Helper that validates the given PageRank calculation parameters.
+    """
+    if not math.isfinite(damping_factor) or not 0 <= damping_factor < 1:
+        raise ValueError("Damping factor must be finite and in [0, 1).")
+    if (
+        not math.isfinite(convergence_threshold)
+        or convergence_threshold <= 0
+    ):
+        raise ValueError("Convergence threshold must be positive and finite.")
+    if isinstance(max_iterations, bool) or not isinstance(max_iterations, int):
+        raise TypeError("Maximum iterations must be an integer.")
+    if max_iterations < 1:
+        raise ValueError("Maximum iterations must be positive.")
+
+
+def _validate_adjacency(adjacency: AdjacencyList) -> int:
+    """
+    Helper that validates the given adjacency list for the purposes of PageRank
+    score calculation. Returns the total document count.
+    """
+
+
+def calculate_pagerank(adjacency: AdjacencyList,
+        damping_factor: float = DEFAULT_DAMPING_FACTOR,
+        convergence_threshold: float = DEFAULT_CONVERGENCE_THRESHOLD,
+        max_iterations: int = DEFAULT_MAX_ITERATIONS) -> list[float]:
+    """
+    Calculates PageRank scores with the given adjacency list. Dangling
+    documents distribute their rank uniformly across the collection.
+    The resulting score list is indexed by document ID.
+
+    Args:
+        adjacency (AdjacencyList): document IDs mapped to sorted outgoing
+            target IDs
+        damping_factor: probability of following an outgoing link
+        convergence_threshold: maximum permitted difference between consecutive
+            rank vectors
+        max_iterations: maximum number of iterations before breaking out
+
+    Returns:
+        list[float]: PageRank scores indexed by document ID
+    """
+    _validate_pagerank_parameters(
+        damping_factor,
+        convergence_threshold,
+        max_iterations,
+    )
+    document_count = _validate_adjacency(adjacency)
 
 
 def _validate_paths(temporary_path: Path, output_path: Path) -> None:
@@ -48,14 +103,12 @@ def _validate_scores(scores: Sequence[float]) -> None:
 
 def write_pagerank(scores: Sequence[float], output_path: Path) -> None:
     """
-    Serializes PageRank scores into a binary file.
-
-    Each record is one big-endian 64-bit floating-point score. Record
-    position corresponds directly to document ID.
+    Serializes PageRank scores into a binary file. Record position corresponds
+    directly to document ID.
 
     Args:
-        scores: PageRank scores ordered by document ID
-        output_path: destination path for the binary file
+        scores (Sequence[float]): PageRank scores ordered by document ID
+        output_path (Path): destination path for the binary file
     """
     temporary_path = output_path.with_name(
         output_path.name + TEMP_SUFFIX
