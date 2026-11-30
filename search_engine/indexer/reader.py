@@ -129,7 +129,7 @@ def read_document(doc_id: int, file_path: Path) -> Document:
     
     # document contains defragmented (normalized) URL
     return Document(
-        doc_id = doc_id,
+        source_id = doc_id,
         url = normalize_url(url),
         content = data[CONTENT_FIELD],
         encoding = data[ENCODING_FIELD],

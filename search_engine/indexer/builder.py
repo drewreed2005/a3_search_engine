@@ -83,7 +83,7 @@ def _get_valid_term_frequencies(document: Document) -> tuple[Counter[str], Count
     if invalid is not None:
         raise ValueError(
             f"Important frequency exceeds total frequency for "
-            f"term \"{invalid}\" in document with ID {document.doc_id}"
+            f"term \"{invalid}\" in document with ID {document.source_id}"
         )
     
     # returning validated frequencies
@@ -117,11 +117,11 @@ def add_document_to_index(document: Document,
         postings = inverted_index.setdefault(term, [])
         
         # ensuring that sorted postings have been maintained for merging
-        if postings and postings[-1][0] >= document.doc_id:
+        if postings and postings[-1][0] >= document.source_id:
             raise ValueError(
-                f"Received document {document.doc_id} after document "
+                f"Received document {document.source_id} after document "
                 f"{postings[-1][0]} for term '{term}'. "
                 f"(Documents should be added in strictly increasing order of ID)"
             )
         
-        postings.append((document.doc_id, total_tf, important_tf))
+        postings.append((document.source_id, total_tf, important_tf))

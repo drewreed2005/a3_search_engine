@@ -129,12 +129,12 @@ def decode_varint(data: bytes | memoryview, offset: int = 0) -> tuple[int, int]:
 def encode_header(magic: bytes, version: int, record_count: int) -> bytes:
     """
     Encodes the data within the established 16-byte binary file header format.
-
+    
     Args:
         magic (bytes): 4-byte binary file magic indicator
         version (int): unsigned 16-bit integer header version
         record_count (int): unsigned 64-bit integer number of records in file
-
+    
     Returns:
         bytes: encoded header value
     """
@@ -151,3 +151,35 @@ def encode_header(magic: bytes, version: int, record_count: int) -> bytes:
     
     # using struct.pack to pack values according to the header struct format
     return HEADER_STRUCT.pack(magic, version, FLAGS, record_count)
+
+
+def decode_header(data: bytes, expected_magic: bytes, expected_version: int) -> int:
+    """
+    Decodes and validates the given binary header data. Returns its record
+    count.
+    
+    Args:
+        data (bytes): the binary header data to be decoded
+        expected_magic (bytes): expected magic identifier value for the header
+        expected_version (int): expected version number for the header
+    
+    Returns:
+        int: the record count associated with the header
+    """
+    
+    # validating basic header data
+    if len(data) < HEADER_SIZE:
+        raise ValueError("Incomplete binary file header.")
+    
+    # decoding the header values
+    magic, version, flags, record_count = HEADER_STRUCT.unpack_from(data)
+    
+    # validating the header values using expected_values
+    if magic != expected_magic:
+        raise ValueError("Unexpected binary file identifier.")
+    if version != expected_version:
+        raise ValueError("Unsupported binary file version.")
+    if flags != FLAGS:
+        raise ValueError("Unsupported binary file flags.")
+    
+    return record_count
