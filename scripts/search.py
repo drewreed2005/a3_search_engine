@@ -23,7 +23,7 @@ SearchResults = list[tuple[RankedDocument, str]]
 DEFAULT_RESULT_LIMIT = 5
 DEFAULT_INDEX_DIRECTORY_NAME = "index"
 
-READ_BYTES_MODE = "rb"
+READ_BINARY_MODE = "rb"
 SEARCH_TAG = "Query: "
 
 INDEX_DIRECTORY_ARG = "--index-dir"
@@ -132,7 +132,7 @@ def run_search(index_directory: Path, result_limit: int) -> None:
     print("Enter a search query. Use an empty query to quit.")
     
     # opening the postings path as raw byte data to use its content efficiently
-    with postings_path.open(READ_BYTES_MODE) as postings_file:
+    with postings_path.open(READ_BINARY_MODE) as postings_file:
         while True:
             try:
                 query = input(f"\n{SEARCH_TAG}")

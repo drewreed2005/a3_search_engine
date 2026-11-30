@@ -30,32 +30,7 @@ PartialRecord = tuple[str, int, int, bytes]
 # used in helper
 _PartialTraversalRecord = tuple[int, bytes, int]
 
-# start of constants
-READ_MODE = "r"
-WRITE_MODE = "w"
-WRITE_BYTES_MODE = "wb"
-PARTIAL_INDEX_ENCODING = "utf-8"
-LEXICON_ENCODING = "utf-8"
-POSTINGS_ENCODING = "utf-8"
-PRESERVE_UNICODE = False
-
-TERM_KEY = "term"
-POSTINGS_KEY = "postings"
-OFFSET_KEY = "offset"
-LENGTH_KEY = "length"
-DOCUMENT_FREQUENCY_KEY = "df"
-DOCUMENT_ID_KEY = "doc_id"
-URL_KEY = "url"
-
-NEWLINE = "\n"
-START_BRACE = "{"
-END_BRACE = "}"
-NO_SPACE_COMMA = ","
-NO_SPACE_COLON = ":"
-# (postings file is bin; using bytes)
-START_BRACKET_BYTE = b"["
-END_BRACKET_BYTE = b"]"
-COMMA_BYTE = b","
+WRITE_BINARY_MODE = "wb"
 
 
 # updated storage structure for the index:
@@ -271,7 +246,7 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
                 
         # writing postings information
         term_count = 0
-        with postings_path.open(WRITE_BYTES_MODE) as postings_file:
+        with postings_path.open(WRITE_BINARY_MODE) as postings_file:
             # reserving header space
             postings_file.write(
                 encode_header(POSTINGS_MAGIC, POSTINGS_FORMAT_VERSION, 0)

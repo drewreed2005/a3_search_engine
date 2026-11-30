@@ -5,8 +5,11 @@ retrieval.py - runtime index access and document retrieval
 # we will get to implementing non-boolean mechanics soon
 
 from pathlib import Path
+from typing import BinaryIO
 
+from search_engine.indexer.binary import HEADER_SIZE, POSTINGS_MAGIC, decode_header
 from search_engine.indexer.storage_schema import (
+    POSTINGS_FORMAT_VERSION,
     DocumentLookup,
     Lexicon,
     get_connection,
@@ -19,6 +22,10 @@ from search_engine.search.metadata import load_document_metadata
 
 # type alias mapping matching document IDs to postings for each query term
 DocumentMatches = dict[int, dict[str, Posting]]
+
+READ_BINARY_MODE = "rb"
+START_OF_FILE = 0
+END_OF_FILE = 2
 
 
 class IndexReader:
@@ -44,7 +51,17 @@ class IndexReader:
             connection.close()
         
         # getting postings file info
-        
+        self.postings_file: BinaryIO | None = None
+        try:
+            self.postings_file = postings_path.open(READ_BINARY_MODE)
+            self.postings_file.seek(START_OF_FILE, END_OF_FILE)
+            self.postings_file_size = self.postings_file.tell()
+            self.postings_file.seek(START_OF_FILE)
+            self._validate_postings_file_info()
+            
+        except Exception:
+            # close postings file
+            raise
     
     @staticmethod
     def _validate_paths(database_path: Path, postings_path: Path) -> None:
@@ -56,8 +73,28 @@ class IndexReader:
             raise FileNotFoundError(
                 f"Index database not found: {database_path}"
             )
-        
         if not postings_path.is_file():
             raise FileNotFoundError(
                 f"Postings file not found: {postings_path}"
+            )
+    
+    def _validate_postings_file_info(self) -> None:
+        """
+        Helper that validates the postings data currently assigned to the
+        IndexReader's attributes.
+        """
+        # basic size validation compared to header
+        if self.postings_file_size < HEADER_SIZE:
+            raise ValueError("Postings file is smaller than its header.")
+        
+        # basic validation of the postings file term count integrity
+        header = self.postings_file.read(HEADER_SIZE)
+        record_count = decode_header(
+            header,
+            expected_magic = POSTINGS_MAGIC,
+            expected_version = POSTINGS_FORMAT_VERSION
+        )
+        if record_count != len(self.lexicon):
+            raise ValueError(
+                "Postings header term count does not match the SQlite lexicon."
             )
