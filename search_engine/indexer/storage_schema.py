@@ -79,6 +79,11 @@ POSTINGS_INSERTION_SCRIPT = \
     INSERT INTO postings (term, df, data)
     VALUES (?, ?, ?)
     """
+TERM_INSERTION_SCRIPT = \
+    """
+    INSERT INTO terms (term, offset, length, df)
+    VALUES (?, ?, ?, ?)
+    """
 
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
 DOCUMENT_SELECTION_SCRIPT = "SELECT doc_id, url, token_count FROM documents"
@@ -214,13 +219,15 @@ def validate_postings_format_version(connection: sqlite3.Connection) -> None:
         raise ValueError("Unsupported or missing postings format version.")
 
 
-def insert_posting(connection: sqlite3.Connection, term: str, df: int,
+def insert_postings(connection: sqlite3.Connection, term: str, df: int,
         postings_data: bytes) -> None:
     """
     Queries a partial index database to perform an insertion of specified
     postings data, with arguments protected from direct SQL insertion.
     
     Args:
+        connection (sqlite3.Connection): SQLite connection to final index
+            database
         term (str): the term associated with the postings
         df (int): the term's document frequency
         postings_data (bytes): encoded postings data
@@ -228,4 +235,23 @@ def insert_posting(connection: sqlite3.Connection, term: str, df: int,
     connection.execute(
         POSTINGS_INSERTION_SCRIPT,
         (term, df, postings_data)
+    )
+
+
+def insert_term(connection: sqlite3.Connection, term: str, offset: int,
+        length: int, df: int) -> None:
+    """
+    Inserts one term's location and document frequency into the lexicon.
+
+    Args:
+        connection (sqlite3.Connection): SQLite connection to final index
+            database
+        term (str): the indexed term
+        offset (int): byte offset of the term's posting list
+        length (int): the encoded byte length of the posting list
+        df (int): the number of documents containing this term
+    """
+    connection.execute(
+        TERM_INSERTION_SCRIPT,
+        (term, offset, length, df)
     )

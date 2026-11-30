@@ -14,7 +14,7 @@ from search_engine.indexer.posting_codec import encode_postings
 from search_engine.indexer.storage_schema import (
     get_connection,
     initialize_partial_database,
-    insert_posting,
+    insert_postings,
 )
 
 # start of constants
@@ -93,7 +93,7 @@ def write_partial_index(inverted_index: InvertedIndex, output_path: Path) -> Non
                 postings = inverted_index[term]
                 encoded_postings = encode_postings(postings)
                 # performing the actual database insertion
-                insert_posting(
+                insert_postings(
                     connection,
                     term = term,
                     df = len(postings),
