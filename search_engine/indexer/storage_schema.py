@@ -13,12 +13,10 @@ storage_schema.py - defines SQLite schemas used by the indexer
 # |—— graph.bin
 # |—— pagerank.bin
 #
-# we're consolidating documents.jsonl and lexicon.json into the index sqlite
-# table, since it would be unreasonable to hold it all in memory, but loading
-# small fragments of JSON will not be as performant as querying SQL, which i
-# had theorized before but not moved forward with implementing
-#
 # this file defines the sqlite schema for the final and partial index tables
+# 
+# the data that was formerly represented as JSON will still be represented
+# similarly here, and will be held in memory for direct access
 
 import sqlite3
 
@@ -78,6 +76,7 @@ METADATA_INSERTION_SCRIPT = "INSERT INTO metadata (key, value) VALUES (?, ?)"
 
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
 DOCUMENT_SELECTION_SCRIPT = "SELECT doc_id, url, token_count FROM documents"
+SCHEMA_VERSION_SELECTION_SCRIPT = "SELECT value FROM metadata WHERE key = 'schema_version'"
 
 
 def initialize_final_database(connection: sqlite3.Connection) -> None:
@@ -150,3 +149,15 @@ def load_runtime_documents(connection: sqlite3.Connection) -> DocumentLookup:
             DOCUMENT_SELECTION_SCRIPT
     )
 }
+
+
+def validate_schema_version(connection: sqlite3.Connection) -> None:
+    """
+    Rejects databases created with an unsupported schema version.
+
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for validation
+    """
+    row = connection.execute(SCHEMA_VERSION_SELECTION_SCRIPT).fetchone()
+    if row is None or int(row[0]) != SCHEMA_VERSION:
+        raise ValueError("Unsupported or missing index schema version.")
