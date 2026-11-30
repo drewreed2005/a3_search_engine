@@ -360,6 +360,38 @@ def _read_varint(file: BinaryIO) -> int:
     raise ValueError("Invalid or oversized graph varint.")
 
 
+def _validate_doc_id(doc_id: int, expected_doc_id: int) -> None:
+    """
+    Helper that validates the given document ID with its expected value.
+    """
+    if doc_id != expected_doc_id:
+        raise ValueError(
+            f"Unexpected graph document ID: {doc_id}; "
+            f"expected {expected_doc_id}."
+        )
+
+
+def _validate_out_degree(doc_id: int, out_degree: int,
+        document_count: int) -> None:
+    """
+    Helper that validates the given out degree for a document using the total
+    document count provided.
+    """
+    if out_degree > document_count:
+        raise ValueError(
+            f"Invalid out degree for document {doc_id}."
+        )
+
+
+def _read_target_data(graph_file: BinaryIO, doc_id: int, out_degree: int,
+        document_count: int) -> tuple[list[int]]:
+    """
+    Helper that reads the target ID info from the given graph file, validating
+    with the other provided arguments.
+    """
+    
+
+
 def read_graph(graph_path: Path) -> dict[int, tuple[int, ...]]:
     """
     Loads and validates a serialized directed graph.
@@ -387,4 +419,23 @@ def read_graph(graph_path: Path) -> dict[int, tuple[int, ...]]:
             # reading document delta data from the graph file
             document_delta = _read_varint(graph_file)
 
+            doc_id = (
+                document_delta
+                if expected_doc_id == 0
+                else previous_doc_id + document_delta
+            )
+            _validate_doc_id(doc_id, expected_doc_id)
+
+            # determining outward facing degree
+            out_degree = _read_varint(graph_file)
+            _validate_out_degree(doc_id, out_degree, document_count)
+
+            targets, previous_target_id = _read_target_data()
+
+            adjacency[doc_id] = tuple(targets)
+            previous_doc_id = doc_id
+
+        if graph_file.read(1):
+            raise ValueError("Unexpected trailing data in graph file.")
+    
     return adjacency
