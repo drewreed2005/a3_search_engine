@@ -20,3 +20,21 @@ def load_document_metadata(connection: sqlite3.Connection) -> DocumentLookup:
         DocumentLookup: the document ID to metadata mapping structure
     """
     return load_runtime_documents(connection)
+
+
+# (i anticipate that this primary metadata will likely be needed on its own,
+#  so it's nice to have this narrower utility function for later)
+def load_document_urls(connection: sqlite3.Connection) -> dict[int, str]:
+    """
+    Loads the document ID-to-URL mapping from the final index database.
+
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for loading
+    
+    Returns:
+        dict[int, str]: document ID-to-URL mapping structure
+    """
+    return {
+        doc_id: url
+        for doc_id, (url, _) in load_document_metadata(connection).items()
+    }
