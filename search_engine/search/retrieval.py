@@ -164,10 +164,44 @@ def read_term_postings(term: str,
 
     Args:
         term (str): the term whose postings data is read
-        index_reader (IndexReader): object used for reading postings data
+        index_reader (IndexReader): open runtime index reader object
 
     Returns:
         tuple[Posting, ...]: all postings associated with the given term
     """
     return index_reader.read_term_postings(term)
 
+
+def _get_query_terms_in_retrieval_order(query_terms: list[str],
+        lexicon: Lexicon) -> list[str]:
+    """
+    Helper function that removes duplicate terms (since this is Boolean search)
+    and prioritizes terms with fewer postings
+    """
+
+
+def retrieve_documents_boolean(query_terms: list[str],
+        index_reader: IndexReader) -> DocumentMatches:
+    """
+    Performs Boolean retrieval by retrieving all documents containing every
+    distinct query term provided using the given index reader object.
+
+    Args:
+        query_terms (list[str]): normalized query terms
+        index_reader (IndexReader): open runtime index reader object
+
+    Returns:
+        DocumentMatches: matching documents and their postings ordered by ID
+    """
+    # handling simple base cases
+    if not query_terms:
+        return {}
+    
+    # (its own variable for faster access; we want speed)
+    lexicon = index_reader.lexicon
+    
+    # missing term means the query has no results
+    if any(term not in lexicon for term in query_terms):
+        return {}
+    
+    ordered_terms = _get_query_terms_in_retrieval_order(query_terms, lexicon)

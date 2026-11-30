@@ -15,7 +15,11 @@ from search_engine.indexer.pipeline import (
 from search_engine.search.metadata import load_document_urls
 from search_engine.search.query import process_query
 from search_engine.search.ranking import RankedDocument, rank_documents
-from search_engine.search.retrieval import Lexicon, load_lexicon, retrieve_documents
+from search_engine.search.retrieval import (
+    Lexicon,
+    load_lexicon,
+    retrieve_documents,
+)
 
 SearchResults = list[tuple[RankedDocument, str]]
 
