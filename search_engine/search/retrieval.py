@@ -28,6 +28,8 @@ READ_BINARY_MODE = "rb"
 START_OF_FILE = 0
 END_OF_FILE = 2
 
+TERM_DF_INDEX = 2
+
 
 class IndexReader:
     """
@@ -176,8 +178,47 @@ def _get_query_terms_in_retrieval_order(query_terms: list[str],
         lexicon: Lexicon) -> list[str]:
     """
     Helper function that removes duplicate terms (since this is Boolean search)
-    and prioritizes terms with fewer postings
+    and prioritizes terms with fewer postings.
     """
+    unique_terms = list(dict.fromkeys(query_terms))
+    return sorted(
+        unique_terms, key = lambda term: lexicon[term][TERM_DF_INDEX]
+    )
+
+
+def _get_matches_for_term(term: str, prior_matches: DocumentMatches,
+        index_reader: IndexReader) -> DocumentMatches:
+    """
+    Helper that handles finding matches for a given term according to prior
+    term matches using the given open index reader object.
+    """
+    # getting all postings associated with the term
+    postings = index_reader.read_term_postings(term)
+    # ending if we ever end up with no results
+    if not postings:
+        return {}
+    
+    updated_matches: DocumentMatches = {}
+    posting_index = 0
+    # both candidate IDs and postings are in ascending document-ID order
+    for doc_id, term_matches in prior_matches.items():
+        # traversing to the first potential match
+        while (
+            posting_index < len(postings)
+            and postings[posting_index].doc_id < doc_id
+        ):
+            posting_index += 1
+        if posting_index == len(postings):
+            break
+        
+        # adding found match to matches dictionary
+        posting = postings[posting_index]
+        if posting.doc_id == doc_id:
+            updated_term_matches = dict(term_matches)
+            updated_term_matches[term] = posting
+            updated_matches[doc_id] = updated_term_matches
+
+    return updated_matches
 
 
 def retrieve_documents_boolean(query_terms: list[str],
@@ -205,3 +246,23 @@ def retrieve_documents_boolean(query_terms: list[str],
         return {}
     
     ordered_terms = _get_query_terms_in_retrieval_order(query_terms, lexicon)
+    
+    # getting matches with the first term for some initial matches content
+    first_term = ordered_terms[0]
+    first_postings = index_reader.read_term_postings(first_term)
+    # (rarest term may have no results)
+    if not first_postings:
+        return {}
+    matches: DocumentMatches = {
+        posting.doc_id: {first_term: posting}
+        for posting in first_postings
+    }
+
+    # intersecting the current candidates with each remaining term
+    for term in ordered_terms[1:]:
+        matches = _get_matches_for_term(term, matches, index_reader)
+        # always stopping if there are no matches
+        if not matches:
+            return {}
+
+    return matches
