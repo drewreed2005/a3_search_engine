@@ -16,15 +16,20 @@ from bs4 import (
     XMLParsedAsHTMLWarning,
 )
 
-from search_engine.models import DocumentField
+from search_engine.models import DocumentField, ExtractedLinks
 
 IGNORE_FILTER = "ignore"
 LXML_PARSER = "lxml"
 COLLECTIVE_WHITESPACE_PATTERN = r"\s+"
 SINGLE_SPACE = " "
+
 BREAK_TAG_NAME = "br"
+BASE_ELEMENT_NAME = "base"
+ANCHOR_NAME = "a"
+HREF_NAME = "href"
 
 # text within these tags will be considered important
+# (legacy)
 IMPORTANT_TAGS = frozenset(["b", "strong", "title", "h1", "h2", "h3"])
 
 # text within these tags won't be considered at all
@@ -123,6 +128,7 @@ class StructuredParsedContent:
     
     text: str
     field_spans: tuple[FieldSpan, ...]
+    links: ExtractedLinks = ExtractedLinks(base_href = None, hrefs = ())
     
     def __post_init__(self) -> None:
         # validating the non-overlapping nature of each span
@@ -375,6 +381,37 @@ class _HTMLTextExtractor:
             text = text,
             field_spans = final_spans
         )
+
+
+def _extract_links(soup: BeautifulSoup) -> ExtractedLinks:
+    """
+    Extracts the document's base URL reference and anchor hyperlink references
+    without resolving them. The first base element containing an href attribute
+    determines the document's base URL. Anchor references are retained in
+    document order.
+
+    Args:
+        soup (BeautifulSoup): the tree from which to extract link data
+
+    Returns:
+        ExtractedLinks: raw base and anchor URL references
+    """
+
+    # only the first base element with an href attribute is applicable
+    base_tag = soup.find(BASE_ELEMENT_NAME, href = True)
+    base_href = str(base_tag[HREF_NAME]) if base_tag is not None else None
+
+    # preserving anchor order and duplicate references here;
+    # duplicate edges will be handled in graph construction
+    hrefs = tuple(
+        str(anchor[HREF_NAME])
+        for anchor in soup.find_all(ANCHOR_NAME, href = True)
+    )
+
+    return ExtractedLinks(
+        base_href = base_href,
+        hrefs = hrefs
+    )
 
 
 def parse_structured_html(html_content: str) -> StructuredParsedContent:
