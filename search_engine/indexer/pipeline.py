@@ -80,6 +80,32 @@ def _validate_directories(data_directory: Path, index_directory: Path) -> None:
         )
 
 
+def _create_index_paths(
+    index_directory: Path
+) -> tuple[Path, Path, Path, Path]:
+    """
+    Helper that ensures the creation of key directories used in indexing and
+    returns paths formed from the established directory information. (In order,
+    returns the partial indexes directory path, the final index database path,
+    the postings file path, and the staging database path.)
+    """
+    # ensuring the index directory itself exists
+    index_directory.mkdir(parents = True, exist_ok = True)
+    
+    # forming the partial index directory
+    partial_directory = index_directory / PARTIAL_INDEX_DIRECTORY_NAME
+    partial_directory.mkdir(parents = True, exist_ok = True)
+    
+    # forming the final database file path
+    final_database_path = index_directory / INDEX_DATABASE_FILE_NAME
+    # forming the postings file path
+    postings_path = index_directory / POSTINGS_FILE_NAME
+    # forming the staging database file path
+    staging_path = index_directory / DOCUMENT_METADATA_STAGING_FILE_NAME
+    
+    return partial_directory, final_database_path, postings_path, staging_path
+
+
 def build_index(data_directory: Path, index_directory: Path,
         documents_per_partial: int = DEFAULT_DOCUMENTS_PER_PARTIAL,
         should_log: bool = False) -> IndexingSummary:
@@ -110,3 +136,5 @@ def build_index(data_directory: Path, index_directory: Path,
     # establishing the paths used in the index structure
     partial_directory, final_database_path, postings_path, staging_path = \
         _create_index_paths(index_directory)
+    
+    # 
