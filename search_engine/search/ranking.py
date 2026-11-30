@@ -165,6 +165,27 @@ def _score_document_vector_space(postings_by_term: dict[str, Posting],
     Returns:
         float: cosine similarity between the query and document vectors
     """
+    # validating the given norm
+    if not isfinite(document_norm) or document_norm <= 0.0:
+        raise ValueError(
+            "Document vector norm must be finite and positive "
+            f"(was {document_norm})."
+        )
+    
+    # preparing to dot product
+    dot_product = 0.0
+    for term, posting in postings_by_term.items():
+        query_weight = query_weights.get(term)
+        # non-weight queries are ignored
+        if query_weight is None or query_weight == 0:
+            continue
+        
+        # following the exact formula shown in lecture
+        # (basic cosine similarity)
+        document_weight = _calculate_log_tf(posting.tf)
+        dot_product += query_weight * document_weight
+    
+    return dot_product / document_norm
 
 
 def rank_documents_vector_space(matches: DocumentMatches,
@@ -204,11 +225,19 @@ def rank_documents_vector_space(matches: DocumentMatches,
                 f"Missing document vector norm for document with ID {doc_id}."
             )
         
+        # calculating cosine score
         score = _score_document_vector_space(
             postings_by_term,
             query_weights,
             document_norm
         )
+        ranked_documents.append(RankedDocument(doc_id = doc_id, score = score))
+    
+    # returning documents sorted in highest to lowest score order
+    return sorted(
+        ranked_documents,
+        key = lambda result: (-result.score, result.doc_id)
+    )
 
 
 # legacy
