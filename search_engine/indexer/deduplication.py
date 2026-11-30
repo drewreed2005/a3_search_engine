@@ -116,3 +116,18 @@ class DocumentAdmissionTracker:
             duplicate_of_doc_id = None,
             content_conflict = False
         )
+    
+    def lookup_url(self, url: str) -> int | None:
+        """
+        Finds the final indexed document ID associated with a URL.
+
+        Args:
+            url (str): the URL to find the associated document ID of
+
+        Returns:
+            int | None: the document ID associated with the URL or None if
+                no document with the URL has been admitted yet
+        """
+        normalized_url = normalize_url(url)
+        existing = self._seen_urls.get(normalized_url)
+        return existing[0] if existing is not None else None
