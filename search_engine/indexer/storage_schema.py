@@ -136,6 +136,12 @@ DOCUMENT_INSERTION_SCRIPT = \
     INSERT INTO documents (doc_id, url, token_count)
     VALUES (?, ?, ?)
     """
+LINK_SOURCE_INSERTION_SCRIPT = \
+    """
+    """
+LINK_REFERENCE_INSERTION_SCRIPT = \
+    """
+    """
 
 
 def get_connection(path: Path) -> sqlite3.Connection:
@@ -337,6 +343,35 @@ def insert_document_metadata(connection: sqlite3.Connection, doc_id: int,
     connection.execute(
         DOCUMENT_INSERTION_SCRIPT,
         (doc_id, url, token_count),
+    )
+
+
+def insert_document_links(connection: sqlite3.Connection, doc_id: int,
+        extracted_links: ExtractedLinks) -> None:
+    """
+    Inserts one document's base href and extracted anchor references into the
+    staging database. Anchor references retain original document order;
+    duplicate hrefs are preserved intentionally so that graph construction can
+    perform its own deduplication.
+
+    Args:
+        connection (sqlite3.Connection): SQLite connection to staging database
+        doc_id (int): the document ID of the associated document
+        extracted_links (ExtractedLinks): raw references from HTML parsing
+    """
+    # inserting link sources
+    connection.execute(
+        LINK_SOURCE_INSERTION_SCRIPT,
+        (doc_id, extracted_links.base_href)
+    )
+    
+    # inserting link reference data
+    connection.execute(
+        LINK_REFERENCE_INSERTION_SCRIPT,
+        [
+            (doc_id, link_order, href)
+            for link_order, href in enumerate(extracted_links.hrefs)
+        ]
     )
 
 
