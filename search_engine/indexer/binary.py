@@ -52,6 +52,12 @@ POSTINGS_MAGIC = b"A3PS"        # Assignment 3 PoStings
 GRAPH_MAGIC = b"A3GR"           # Assignment 3 GRaph
 PAGERANK_MAGIC = b"A3PR"        # Assignment 3 PageRank
 
+PAGERANK_RECORD_STRUCT = struct.Struct(">d")
+# explanation for this one:
+# >     still means big endian
+# d     means 64-bit floating point number (d like double)
+PAGERANK_RECORD_SIZE = PAGERANK_RECORD_STRUCT.size
+
 
 def encode_varint(value: int) -> bytes:
     """
