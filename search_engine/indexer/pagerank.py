@@ -45,11 +45,43 @@ def _validate_pagerank_parameters(damping_factor: float,
         raise ValueError("Maximum iterations must be positive.")
 
 
-def _validate_adjacency(adjacency: AdjacencyList) -> int:
+def _validate_adjacency(adjacency: AdjacencyList, document_count: int) -> None:
     """
     Helper that validates the given adjacency list for the purposes of PageRank
     score calculation. Returns the total document count.
     """
+    # validating adjacencies for each individual document
+    for doc_id in range(document_count):
+        if doc_id not in adjacency:
+            raise ValueError(
+                f"Graph is missing document ID {doc_id}."
+            )
+        targets = adjacency[doc_id]
+
+        # handling type, ID range, ordering and self-link validation
+        # all over the course of this loop
+        previous_target = -1
+        for target_id in targets:
+            if (
+                isinstance(target_id, bool)
+                or not isinstance(target_id, int)
+            ):
+                raise TypeError("Graph target IDs must be integers.")
+
+            if not 0 <= target_id < document_count:
+                raise ValueError(
+                    f"Invalid target ID {target_id} in document {doc_id}."
+                )
+            if target_id == doc_id:
+                raise ValueError(
+                    f"Self-link found for document {doc_id}."
+                )
+            if target_id <= previous_target:
+                raise ValueError(
+                    f"Unordered or duplicate targets for document {doc_id}."
+                )
+            
+            previous_target = target_id
 
 
 def calculate_pagerank(adjacency: AdjacencyList,
@@ -72,12 +104,39 @@ def calculate_pagerank(adjacency: AdjacencyList,
     Returns:
         list[float]: PageRank scores indexed by document ID
     """
+    # performing initial validation
     _validate_pagerank_parameters(
         damping_factor,
         convergence_threshold,
         max_iterations,
     )
-    document_count = _validate_adjacency(adjacency)
+    document_count = len(adjacency)
+    _validate_adjacency(adjacency, document_count)
+    
+    # handling simple base case (empty adjacency list)
+    if document_count == 0:
+        return []
+
+    # starting with uniform probability distribution as prescribed
+    initial_rank = 1.0 / document_count
+    ranks = [initial_rank] * document_count
+
+    # iterating as many times as allowed by iteration cap
+    for _ in range(max_iterations):
+        # dangling documents have no outgoing edges,
+        # so their rank is redistributed
+        dangling_rank = sum(
+            ranks[doc_id]
+            for doc_id in range(document_count)
+            if not adjacency[doc_id]
+        )
+        # incorporating dangling rank into base rank
+        base_rank = (
+            (1.0 - damping_factor) / document_count
+            + damping_factor * dangling_rank / document_count
+        )
+
+    return ranks
 
 
 def _validate_paths(temporary_path: Path, output_path: Path) -> None:
