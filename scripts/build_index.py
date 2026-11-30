@@ -6,7 +6,9 @@ import argparse
 from pathlib import Path
 
 from search_engine.indexer.pipeline import (
+    GRAPH_FILE_NAME,
     INDEX_DATABASE_FILE_NAME,
+    PAGERANK_FILE_NAME,
     POSTINGS_FILE_NAME,
     build_index,
 )
@@ -52,7 +54,9 @@ def main() -> None:
         "SQLite index (lexicon + documents)": (
             index_directory / INDEX_DATABASE_FILE_NAME
         ),
-        "Postings": index_directory / POSTINGS_FILE_NAME
+        "Postings": index_directory / POSTINGS_FILE_NAME,
+        "Graph": index_directory / GRAPH_FILE_NAME,
+        "PageRank": index_directory / PAGERANK_FILE_NAME
     }
     file_sizes_in_bytes = {
         name: path.stat().st_size

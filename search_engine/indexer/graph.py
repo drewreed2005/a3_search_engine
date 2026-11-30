@@ -4,7 +4,7 @@ graph.py - resolves document hyperlinks and constructs the directed link graph
 
 import os
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import BinaryIO
 from urllib.parse import urljoin
@@ -28,6 +28,7 @@ from search_engine.indexer.storage_schema import (
 )
 
 URLToDocID = Mapping[str, int]
+AdjacencyList = Mapping[int, Sequence[int]]
 
 LINK_FETCH_CAP = 1000
 
@@ -432,7 +433,7 @@ def _read_target_data(graph_file: BinaryIO, doc_id: int, out_degree: int,
     return targets
 
 
-def read_graph(graph_path: Path) -> dict[int, tuple[int, ...]]:
+def read_graph(graph_path: Path) -> AdjacencyList:
     """
     Loads and validates a serialized directed graph.
     
@@ -443,7 +444,7 @@ def read_graph(graph_path: Path) -> dict[int, tuple[int, ...]]:
         dict[int, tuple[int, ...]]: document IDs mapped to sorted target IDs
     """
     # storage for adjacency data
-    adjacency: dict[int, tuple[int, ...]] = {}
+    adjacency: AdjacencyList = {}
 
     with graph_path.open(READ_BINARY_MODE) as graph_file:
         # reading the header

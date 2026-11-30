@@ -105,7 +105,7 @@ def _validate_directories(data_directory: Path, index_directory: Path) -> None:
 
 def _create_index_paths(
     index_directory: Path
-) -> tuple[Path, Path, Path, Path]:
+) -> tuple[Path, Path, Path, Path, Path, Path]:
     """
     Helper that ensures the creation of key directories used in indexing and
     returns paths formed from the established directory information. (In order,
@@ -140,7 +140,14 @@ def _create_index_paths(
                 f"Index output file already exists: {output_path}"
             )
     
-    return partial_directory, final_database_path, postings_path, staging_path
+    return (
+        partial_directory,
+        final_database_path,
+        postings_path,
+        staging_path,
+        graph_path,
+        pagerank_path
+    )
 
 
 def _flush(inverted_index: InvertedIndex, partial_directory: Path,
@@ -221,8 +228,14 @@ def build_index(data_directory: Path, index_directory: Path,
     _validate_directories(data_directory, index_directory)
     
     # establishing the paths used in the index structure
-    partial_directory, final_database_path, postings_path, staging_path = \
-        _create_index_paths(index_directory)
+    (
+        partial_directory,
+        final_database_path,
+        postings_path,
+        staging_path,
+        graph_path,
+        pagerank_path
+    ) = _create_index_paths(index_directory)
     
     # establishing the inverted index and paths to partial indices
     inverted_index: InvertedIndex = {}
@@ -320,6 +333,26 @@ def build_index(data_directory: Path, index_directory: Path,
         )
         staging_connection.commit()
         
+        # serlializing the directed hyperlink graph
+        if should_log:
+            print("Serializing edges in graph file...")
+        edges_serialized = write_graph(
+            staging_connection, graph_path, documents_indexed
+        )
+        if edges_serialized != edges_inserted:
+            raise RuntimeError(
+                "Serialized graph edge count does not match staged edge count."
+            )
+        
+        # loading adjacency data and using for PageRank calculation/serialization
+        if should_log:
+            print("Calculating PageRank scores...")
+        adjacency = read_graph(graph_path)
+        pagerank_scores = calculate_pagerank(adjacency)
+        if should_log:
+            print("Serializing PageRank scores...")
+        write_pagerank(pagerank_scores, pagerank_path)
+        
         # indicating success; we're done
         indexing_succeeded = True
         
@@ -337,7 +370,12 @@ def build_index(data_directory: Path, index_directory: Path,
 
     except Exception:
         # making sure not to leave an incomplete final index that looks usable
-        for output_path in (final_database_path, postings_path):
+        for output_path in (
+            final_database_path,
+            postings_path,
+            graph_path,
+            pagerank_path
+        ):
             if output_path.exists():
                 output_path.unlink()
         
@@ -349,9 +387,8 @@ def build_index(data_directory: Path, index_directory: Path,
         if staging_connection is not None:
             staging_connection.close()
         
-        # incomplete builds must not retain the staging database
-        # (complete builds do retain it for graph construction)
-        if not indexing_succeeded and staging_path.exists():
+        # we no longer need the staging data, since we have serialized all data
+        if staging_path.exists():
             staging_path.unlink()
         
         # removing partial indexes only after successfully finalizing the index
