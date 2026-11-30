@@ -8,7 +8,6 @@ from pathlib import Path
 
 from search_engine.indexer.builder import (
     InvertedIndex,
-    add_document_to_index,
     add_document_to_index_with_links,
 )
 from search_engine.indexer.deduplication import (
@@ -24,6 +23,7 @@ from search_engine.indexer.storage_schema import (
     copy_document_metadata,
     get_connection,
     initialize_document_staging_database,
+    insert_document_links,
     insert_document_metadata,
 )
 
@@ -183,8 +183,10 @@ def build_index(data_directory: Path, index_directory: Path,
     processed sequentially, deduplicated by normalized URL, and assigned final
     document IDs. Posting data is addumulated in batches and stored in SQLite
     partial index files before being merged into single files at the end.
-    Document metadata is staged in a temporary SQLite database and copied into
-    the final index after merging completes.
+    Document metadata and extracted hyperlink references are staged in a
+    temporary SQLite database. Metadata is copied into the final index after
+    merging completes while hyperlink references are retained for graph
+    construction.
 
     Args:
         data_directory (Path): directory containing webpage JSON files
@@ -236,8 +238,13 @@ def build_index(data_directory: Path, index_directory: Path,
                 raise RuntimeError("Admitted document has no final document ID.")
             
             # getting data and inserting metadata
-            token_count = add_document_to_index(document, doc_id, inverted_index)
+            token_count, extracted_links = add_document_to_index_with_links(
+                document, doc_id, inverted_index
+            )
+            # staging document metadata and raw hyperlink references
             insert_document_metadata(staging_connection, doc_id, document.url, token_count)
+            insert_document_links(staging_connection, doc_id, extracted_links)
+            
             documents_indexed += 1
             documents_since_flush += 1
             
@@ -313,10 +320,14 @@ def build_index(data_directory: Path, index_directory: Path,
     finally:
         # making sure to stage any started connections
         if staging_connection is not None:
+            if indexing_succeeded:
+                # making sure staging data is securely committed (need links)
+                staging_connection.commit()
             staging_connection.close()
         
-        # we don't need this anymore once processing is over
-        if staging_path.exists():
+        # incomplete builds must not retain the staging database
+        # (complete builds do retain it for graph construction)
+        if not indexing_succeeded and staging_path.exists():
             staging_path.unlink()
         
         # removing partial indexes only after successfully finalizing the index
