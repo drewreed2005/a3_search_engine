@@ -35,7 +35,7 @@ GRAPH_TEMP_SUFFIX = ".tmp"
 GRAPH_READ_BUFFER_SIZE = 1
 
 EXCLUSIVE_BINARY_MODE = "xb"
-READ_BINARY_MODE = "xb"
+READ_BINARY_MODE = "rb"
 
 FIRST_SOURCE_DOC_ID = 0
 
@@ -383,13 +383,53 @@ def _validate_out_degree(doc_id: int, out_degree: int,
         )
 
 
+def _validate_read_target_id(target_doc_id: int, doc_id: int, target_index: int,
+        previous_target_id: int, document_count: int) -> None:
+    """
+    Helper that validates the target document ID given the other provided ID
+    and counts information.
+    """
+    if target_doc_id >= document_count:
+        raise ValueError(
+            f"Target document ID outside graph range: "
+            f"{target_doc_id}."
+        )
+    if target_index > 0 and target_doc_id <= previous_target_id:
+        raise ValueError(
+            f"Unordered or duplicate targets for document "
+            f"{doc_id}."
+        )
+    if target_doc_id == doc_id:
+        raise ValueError(
+            f"Self-link found for document {doc_id}."
+        )
+
+
 def _read_target_data(graph_file: BinaryIO, doc_id: int, out_degree: int,
         document_count: int) -> tuple[list[int]]:
     """
     Helper that reads the target ID info from the given graph file, validating
     with the other provided arguments.
     """
+    targets = []
+    previous_target_id = 0
     
+    for target_index in range(out_degree):
+        # resolving the target document ID from the delta data
+        target_delta = _read_varint(graph_file)
+        target_doc_id = (
+            target_delta
+            if target_index == 0
+            else previous_target_id + target_delta
+        )
+        
+        _validate_read_target_id(target_doc_id, doc_id, target_index,
+                previous_target_id, document_count)
+
+        targets.append(target_doc_id)
+        previous_target_id = target_doc_id
+    
+    return targets
 
 
 def read_graph(graph_path: Path) -> dict[int, tuple[int, ...]]:
@@ -430,7 +470,9 @@ def read_graph(graph_path: Path) -> dict[int, tuple[int, ...]]:
             out_degree = _read_varint(graph_file)
             _validate_out_degree(doc_id, out_degree, document_count)
 
-            targets, previous_target_id = _read_target_data()
+            targets = _read_target_data(
+                graph_file, doc_id, out_degree, document_count
+            )
 
             adjacency[doc_id] = tuple(targets)
             previous_doc_id = doc_id
