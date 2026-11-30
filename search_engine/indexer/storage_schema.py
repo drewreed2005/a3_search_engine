@@ -19,12 +19,14 @@ storage_schema.py - defines SQLite schemas used by the indexer
 # similarly here, and will be held in memory for direct access
 
 import sqlite3
+from collections.abc import Mapping
 from pathlib import Path
 
 from search_engine.models import ExtractedLinks
 
 Lexicon = dict[str, tuple[int, int, int]]
 DocumentLookup = dict[int, tuple[str, int]]
+DocumentVectorNorms = Mapping[int, float]
 
 SCHEMA_VERSION = 2
 POSTINGS_FORMAT_VERSION = 1
@@ -417,6 +419,35 @@ def insert_term(connection: sqlite3.Connection, term: str, offset: int,
         TERM_INSERTION_SCRIPT,
         (term, offset, length, df)
     )
+
+
+def insert_document_norms(connection: sqlite3.Connection,
+    document_norms: list[DocumentVectorNorms]) -> None:
+    """
+    Inserts the calculated vector norm for each document with indexed terms.
+
+    Args:
+        connection (sqlite3.Connection): SQLite connection to final index
+            database
+        document_norms: (doc_id, norm) pairs for documents with postings
+    """
+    connection.executemany(
+        DOCUMENT_NORM_INSERTION_SCRIPT,
+        document_norms,
+    )
+
+
+def insert_missing_document_norms(connection: sqlite3.Connection) -> None:
+    """
+    Inserts zero norms for documents with no terms. (These documents are absent
+    from every postings list, so they would not be encountered during a merge
+    otherwise.)
+
+    Args:
+        connection (sqlite3.Connection): SQLite connection to final index
+            database
+    """
+    connection.execute(MISSING_DOCUMENT_NORMS_INSERTION_SCRIPT)
 
 
 def insert_document_metadata(connection: sqlite3.Connection, doc_id: int,
