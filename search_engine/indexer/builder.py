@@ -7,17 +7,35 @@ from collections import Counter
 from search_engine.indexer.document import Document
 from search_engine.indexer.parser import parse_html
 from search_engine.indexer.tokenizer import count_terms
+from search_engine.models import Posting, PostingOccurrence
 
 # (creating type aliases for readability)
 
-# postings per token contain:
-# • doc_id (ID of document associated with token)
-# • tf (total frequency of that term in the document)
-# • important_tf (frequency within important HTML elements in the document)
-Posting = tuple[int, int, int]
+# old model
+# Posting = tuple[int, int, int]
 
 # inverted index maps token terms to a postings list (needs variable length)
 InvertedIndex = dict[str, list[Posting]]
+# postings associated with a single document
+DocumentPostings = dict[str, Posting]
+
+
+def build_document_postings(document: Document,
+        doc_id: int) -> tuple[DocumentPostings, int]:
+    """
+    Parses and tokenizes a document, grouping term occurrences into postings.
+    Supplied doc_id is the final admitted document ID, not the traversal ID.
+    Returned token count includes every token occurrence, including repeated
+    terms.
+
+    Args:
+        document (Document): the source webpage to process
+        doc_id (int): the final document ID assigned by URL admission tracker
+
+    Returns:
+        DocumentPostings: the document's term-to-posting mapping
+        int: the document's total token count
+    """
 
 
 def _get_invalid_frequency_term(term_frequencies: Counter,
