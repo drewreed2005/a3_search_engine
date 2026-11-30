@@ -423,6 +423,27 @@ def insert_document_links(connection: sqlite3.Connection, doc_id: int,
     )
 
 
+def insert_link_edge(connection: sqlite3.Connection, source_doc_id: int,
+        target_doc_id: int) -> bool:
+    """
+    Inserts a directed graph edge into the database if it does not already
+    exist.
+
+    Args:
+        connection (sqlite3.Connection): SQLite connection to staging database
+        source_doc_id (int): document ID of the source of the link edge
+        target_doc_id (int): document ID of the target of the link edge
+
+    Returns:
+        bool: true if a new edge was inserted; false otherwise
+    """
+    cursor = connection.execute(
+        LINK_EDGE_INSERTION_SCRIPT,
+        (source_doc_id, target_doc_id)
+    )
+    return cursor.rowcount == 1
+
+
 def copy_document_metadata(
     source_connection: sqlite3.Connection,
     destination_connection: sqlite3.Connection,
