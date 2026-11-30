@@ -111,6 +111,33 @@ def write_partial_index(inverted_index: InvertedIndex, output_path: Path) -> Non
         raise
 
 
+def _validate_paths(partial_paths: list[Path], final_database_path: Path,
+        postings_path: Path) -> None:
+    """
+    Helper that handles validation of the partial idnex paths, the final
+    database path, and the postings path as they are used in the partial index
+    merging function.
+    """
+    # ensuring the files do not yet exist
+    if final_database_path.exists():
+        raise FileExistsError(
+            f"Final index database already exists: {final_database_path}"
+        )
+    if postings_path.exists():
+        raise FileExistsError(
+            f"Postings binary file already exists: {postings_path}"
+        )
+    # ensuring all partial paths are valid and exist
+    for partial_path in partial_paths:
+        if not partial_path.is_file():
+            raise FileNotFoundError(
+                f"Partial index database not found: {partial_path}"
+            )
+    
+    if final_database_path.resolve() == postings_path.resolve():
+        raise ValueError("Final database and postings paths must differ.")
+
+
 def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
         postings_path: Path) -> int:
     """
@@ -129,8 +156,11 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
         int: the number of distinct terms written to the final index
     """
     # validating the provided paths
+    _validate_paths(partial_paths, final_database_path, postings_path)
     
-    # ensuring the paths exist
+    # ensuring the path directories exist
+    final_database_path.parent.mkdir(parents = True, exist_ok = True)
+    postings_path.parent.mkdir(parents = True, exist_ok = True)
     
             # establishing connections
 
