@@ -3,14 +3,11 @@ storage.py - handles serialization and merging of inverted index data
 '''
 
 import heapq
-import json
 import sqlite3
 from pathlib import Path
-from typing import TextIO
 
 from search_engine.indexer.binary import POSTINGS_MAGIC, encode_header
 from search_engine.indexer.builder import InvertedIndex, Posting
-from search_engine.indexer.document import Document
 from search_engine.indexer.posting_codec import decode_postings, encode_postings
 from search_engine.indexer.storage_schema import (
     POSTINGS_FORMAT_VERSION,
@@ -347,21 +344,3 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
         
         for connection in partial_connections:
             connection.close()
-
-
-def write_document_metadata_record(document: Document,
-        output_file: TextIO) -> None:
-    """
-    Writes one document's ID-to-URL mapping as a JSONL record. (Each document
-    occupies one line so that metadata can be written incrementally without
-    retaining the mapping in memory.)
-
-    Args:
-        document (Document): the document whose mapping is being written
-        output_file (TextIO): open document mapping file
-    """
-    # writing the doc_id and url record straight to the open file
-    output_file.write(json.dumps(
-        {DOCUMENT_ID_KEY: document.doc_id, URL_KEY: document.url},
-        ensure_ascii = PRESERVE_UNICODE
-    ) + NEWLINE)
