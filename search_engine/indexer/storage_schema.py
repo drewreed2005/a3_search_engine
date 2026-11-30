@@ -54,7 +54,6 @@ FINAL_INDEX_DATABASE_CREATE_SCRIPT = \
         df INTEGER NOT NULL CHECK (df > 0)
     ) WITHOUT ROWID;
     """
-
 PARTIAL_INDEX_DATABASE_CREATE_SCRIPT = \
     """
     CREATE TABLE metadata (
@@ -71,6 +70,14 @@ PARTIAL_INDEX_DATABASE_CREATE_SCRIPT = \
                 AND length(data) > 0
             )
     ) WITHOUT ROWID;
+    """
+DOCUMENT_METADATA_STAGING_CREATE_SCRIPT = \
+    """
+    CREATE TABLE documents (
+        doc_id INTEGER PRIMARY KEY,
+        url TEXT NOT NULL UNIQUE,
+        token_count INTEGER NOT NULL CHECK (token_count >= 0)
+    );
     """
 
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
@@ -171,6 +178,15 @@ def initialize_partial_database(connection: sqlite3.Connection) -> None:
             (POSTINGS_FORMAT_VERSION_COLUMN_NAME, str(POSTINGS_FORMAT_VERSION))
         ],
     )
+
+
+def initialize_document_staging_database(connection: sqlite3.Connection) -> None:
+    """
+    Initializes a temporary database for document metadata staging. The staging
+    database prevents the indexing pipeline from retaining every single
+    document's metadata in memory.
+    """
+    connection.executescript(DOCUMENT_METADATA_STAGING_CREATE_SCRIPT)
 
 
 def load_runtime_lexicon(connection: sqlite3.Connection) -> Lexicon:
