@@ -115,6 +115,31 @@ def build_document_postings(document: Document,
     return document_postings, token_count
 
 
+def _append_document_postings(document_postings: DocumentPostings,
+        doc_id: int, inverted_index: InvertedIndex) -> None:
+    """
+    Helper that validates and appends a document's postings to the batch
+    inverted index.
+    """
+
+    # validating every affected term before modifying the index
+    for term in document_postings:
+        existing_postings = inverted_index.get(term)
+
+        if existing_postings and existing_postings[-1].doc_id >= doc_id:
+            previous_doc_id = existing_postings[-1].doc_id
+            raise ValueError(
+                f"Received document with ID {doc_id} after document with ID "
+                f"{previous_doc_id} for term \"{term}\". "
+                "(Documents must be added in strictly increasing final "
+                "document ID order.)"
+            )
+
+    # appending only after all are validated
+    for term, posting in document_postings.items():
+        inverted_index.setdefault(term, []).append(posting)
+
+
 def add_document_to_index(document: Document, doc_id: int,
         inverted_index: InvertedIndex) -> int:
     """
@@ -134,22 +159,28 @@ def add_document_to_index(document: Document, doc_id: int,
     # building the postings for this one document
     document_postings, token_count = build_document_postings(document, doc_id)
     
-    # validating affected terms before modification
-    # (we wouldn't want to modify an existing index invalidly, bricking it)
-    for term in document_postings:
-        existing_postings = inverted_index.get(term)
-        
-        if existing_postings and existing_postings[-1].doc_id >= doc_id:
-            previous_doc_id = existing_postings[-1].doc_id
-            raise ValueError(
-                f"Received document with ID {doc_id} after document with ID "
-                f"{previous_doc_id} for term \"{term}\". "
-                "(Documents must be added in strictly increasing final "
-                "document ID order.)"
-            )
-    
-    # appending the document's postings once validation has passed
-    for term, posting in document_postings.items():
-        inverted_index.setdefault(term, []).append(posting)
+    _append_document_postings(document_postings, doc_id, inverted_index)
     
     return token_count
+
+
+def add_document_to_index_with_links(
+    document: Document,
+    doc_id: int,
+    inverted_index: InvertedIndex
+) -> tuple[int, ExtractedLinks]:
+    """
+    Adds one document's postings to a batch inverted index and returns its
+    extracted raw hyperlink references.
+
+    The document is parsed only once.
+    """
+
+    document_postings, token_count, extracted_links = build_document_artifacts(
+        document,
+        doc_id
+    )
+
+    _append_document_postings(document_postings, doc_id, inverted_index)
+
+    return token_count, extracted_links

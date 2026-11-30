@@ -6,7 +6,11 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from search_engine.indexer.builder import InvertedIndex, add_document_to_index
+from search_engine.indexer.builder import (
+    InvertedIndex,
+    add_document_to_index,
+    add_document_to_index_with_links,
+)
 from search_engine.indexer.deduplication import (
     DocumentAdmissionStatistics,
     DocumentAdmissionTracker,
