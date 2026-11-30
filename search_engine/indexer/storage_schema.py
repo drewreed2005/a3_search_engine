@@ -25,9 +25,23 @@ import sqlite3
 Lexicon = dict[str, tuple[int, int, int]]
 DocumentLookup = dict[int, tuple[str, int]]
 
+SCHEMA_VERSION = 1
+POSTINGS_FORMAT_VERSION = 1
+GRAPH_FORMAT_VERSION = 1
+PAGERANK_FORMAT_VERSION = 1
+SCHEMA_VERSION_COLUMN_NAME = "schema_version"
+POSTINGS_FORMAT_VERSION_COLUMN_NAME = "postings_format_version"
+GRAPH_FORMAT_VERSION_COLUMN_NAME = "graph_format_version"
+PAGERANK_FORMAT_VERSION_COLUMN_NAME = "pagerank_format_version"
+
 
 FINAL_INDEX_DATABASE_CREATE_SCRIPT = \
     """
+    CREATE TABLE metadata (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    ) WITHOUT ROWID;
+    
     CREATE TABLE documents (
         doc_id INTEGER PRIMARY KEY,
         url TEXT NOT NULL UNIQUE,
@@ -44,6 +58,11 @@ FINAL_INDEX_DATABASE_CREATE_SCRIPT = \
 
 PARTIAL_INDEX_DATABASE_CREATE_SCRIPT = \
     """
+    CREATE TABLE metadata (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    ) WITHOUT ROWID;
+    
     CREATE TABLE postings (
         term TEXT PRIMARY KEY,
         df INTEGER NOT NULL CHECK (df > 0),
@@ -54,6 +73,8 @@ PARTIAL_INDEX_DATABASE_CREATE_SCRIPT = \
             )
     ) WITHOUT ROWID;
     """
+
+METADATA_INSERTION_SCRIPT = "INSERT INTO metadata (key, value) VALUES (?, ?)"
 
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
 DOCUMENT_SELECTION_SCRIPT = "SELECT doc_id, url, token_count FROM documents"
@@ -68,6 +89,16 @@ def initialize_final_database(connection: sqlite3.Connection) -> None:
         connection (sqlite3.Connection): SQLite3 connection used for creation
     """
     connection.executescript(FINAL_INDEX_DATABASE_CREATE_SCRIPT)
+    
+    connection.executemany(
+        METADATA_INSERTION_SCRIPT,
+        [
+            (SCHEMA_VERSION_COLUMN_NAME, str(SCHEMA_VERSION)),
+            (POSTINGS_FORMAT_VERSION_COLUMN_NAME, str(POSTINGS_FORMAT_VERSION)),
+            (GRAPH_FORMAT_VERSION_COLUMN_NAME, str(GRAPH_FORMAT_VERSION)),
+            (PAGERANK_FORMAT_VERSION_COLUMN_NAME, str(PAGERANK_FORMAT_VERSION))
+        ],
+    )
 
 
 def initialize_partial_database(connection: sqlite3.Connection) -> None:
@@ -79,6 +110,14 @@ def initialize_partial_database(connection: sqlite3.Connection) -> None:
         connection (sqlite3.Connection): SQLite3 connection used for creation
     """
     connection.executescript(PARTIAL_INDEX_DATABASE_CREATE_SCRIPT)
+    
+    connection.executemany(
+        METADATA_INSERTION_SCRIPT,
+        [
+            (SCHEMA_VERSION_COLUMN_NAME, str(SCHEMA_VERSION)),
+            (POSTINGS_FORMAT_VERSION_COLUMN_NAME, str(POSTINGS_FORMAT_VERSION))
+        ],
+    )
 
 
 def load_runtime_lexicon(connection: sqlite3.Connection) -> Lexicon:
@@ -107,7 +146,7 @@ def load_runtime_documents(connection: sqlite3.Connection) -> DocumentLookup:
     """
     return {
         doc_id: (url, token_count)
-        for doc_id, url, token_count in connection.executescript(
+        for doc_id, url, token_count in connection.execute(
             DOCUMENT_SELECTION_SCRIPT
-        )
-    }
+    )
+}
