@@ -107,17 +107,29 @@ POSTINGS_FORMAT_VERSION_SELECTION_SCRIPT = \
     WHERE key = 'postings_format_version'
     """
 
-SORTED_TERM_POSTINGS_SELECTION_SCRIPT = \
+ORDERED_TERM_POSTINGS_SELECTION_SCRIPT = \
     """
     SELECT term, df, data
     FROM postings
     ORDER BY term
     """
-SORTED_DOCUMENT_METADATA_SELECTION_SCRIPT = \
+ORDERED_DOCUMENT_METADATA_SELECTION_SCRIPT = \
     """
     SELECT doc_id, url, token_count
     FROM documents
     ORDER BY doc_id
+    """
+ORDERED_LINK_REFERENCE_SELECTION_SCRIPT = \
+    """
+    SELECT
+        sources.source_doc_id,
+        sources.base_href,
+        references.link_order,
+        referenes.href
+    FROM link_sources AS sources
+    LEFT JOIN link_references AS references
+        ON sources.source_doc_id = references.source_doc_id
+    ORDER BY sources.source_doc_id, references.link_order
     """
 
 METADATA_INSERTION_SCRIPT = "INSERT INTO metadata (key, value) VALUES (?, ?)"
@@ -138,9 +150,13 @@ DOCUMENT_INSERTION_SCRIPT = \
     """
 LINK_SOURCE_INSERTION_SCRIPT = \
     """
+    INSERT INTO link_sources (source_doc_id, base_href)
+    VALUES (?, ?)
     """
 LINK_REFERENCE_INSERTION_SCRIPT = \
     """
+    INSERT INTO link_references (source_doc_id, link_order, href)
+    VALUES (?, ?, ?)
     """
 
 
@@ -288,7 +304,7 @@ def get_sorted_term_postings_cursor(connection: sqlite3.Connection) -> sqlite3.C
     Returns:
         sqlite3.Cursor: the lexicographic-order term cursor
     """
-    return connection.execute(SORTED_TERM_POSTINGS_SELECTION_SCRIPT)
+    return connection.execute(ORDERED_TERM_POSTINGS_SELECTION_SCRIPT)
 
 
 def insert_postings(connection: sqlite3.Connection, term: str, df: int,
@@ -403,7 +419,7 @@ def copy_document_metadata(
     
     # getting sorted cursor used to access document metadata
     cursor = source_connection.execute(
-        SORTED_DOCUMENT_METADATA_SELECTION_SCRIPT
+        ORDERED_DOCUMENT_METADATA_SELECTION_SCRIPT
     )
 
     # copying staged document metadata
