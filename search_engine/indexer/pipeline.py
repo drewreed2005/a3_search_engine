@@ -23,10 +23,6 @@ INDEX_DATABASE_FILE_NAME = "index.sqlite3"
 POSTINGS_FILE_NAME = "postings.bin"
 DOCUMENT_METADATA_STAGING_FILE_NAME = ".documents_staging.sqlite3"
 
-DOCUMENTS_INDEXED_KEY = "documents_indexed"
-PARTIAL_INDEXES_KEY = "partial_indexes"
-UNIQUE_TERMS_KEY = "unique_terms"
-
 
 @dataclass(frozen = True)
 class IndexingSummary:
@@ -57,6 +53,33 @@ def get_partial_index_path(
     return partial_index_directory / f"partial_{file_number:05d}.sqlite3"
 
 
+def _validate_documents_per_partial(documents_per_partial: int) -> None:
+    """
+    Helper that makes a basic check ensuring the number of documents per
+    partial is at least the established minimum.
+    """
+    if documents_per_partial < MIN_DOCUMENTS_PER_PARTIAL:
+        raise ValueError(
+            "Documents per partial index must be at least "
+            f"{MIN_DOCUMENTS_PER_PARTIAL}."
+        )
+
+
+def _validate_directories(data_directory: Path, index_directory: Path) -> None:
+    """
+    Helper that makes basic checks to confirm that the required directories for
+    indexing exist.
+    """
+    if not data_directory.exists():
+        raise FileNotFoundError(
+            f"Data directory does not exist: {data_directory}"
+        )
+    if not data_directory.is_dir():
+        raise NotADirectoryError(
+            f"Dataset path is not a directory: {data_directory}"
+        )
+
+
 def build_index(data_directory: Path, index_directory: Path,
         documents_per_partial: int = DEFAULT_DOCUMENTS_PER_PARTIAL,
         should_log: bool = False) -> IndexingSummary:
@@ -80,3 +103,10 @@ def build_index(data_directory: Path, index_directory: Path,
         dict[str, int]: indexing statistics summary containing indexed document
         count, partial index count, and unique term count
     """
+    # basic validation of arguments
+    _validate_documents_per_partial(documents_per_partial)
+    _validate_directories(data_directory, index_directory)
+    
+    # establishing the paths used in the index structure
+    partial_directory, final_database_path, postings_path, staging_path = \
+        _create_index_paths(index_directory)
