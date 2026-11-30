@@ -4,12 +4,13 @@ deduplication.py - manages document admission/duplicate URL handling
 
 # (milestones 1 and 2 ended up with some duplicate URLs not handled in any way)
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+from types import MappingProxyType
 
 from search_engine.indexer.document import Document
 from search_engine.indexer.reader import normalize_url
-from search_engine.models import DocumentMetadata
 
 URLToData = dict[str, tuple[int, bytes]]
 
@@ -148,3 +149,18 @@ class DocumentAdmissionTracker:
             duplicates_rejected = self._duplicates_rejected,
             conflicting_duplicates = self._conflicting_duplicates
         )
+    
+    @property
+    def url_to_doc_id(self) -> Mapping[str, int]:
+        """
+        Tracker property representing URL-to-ID information (read-only).
+        
+        Returns:
+            Mapping[str, int]: associations between URLs and document IDs
+        """
+        # using MappingProxyType which is the best way I can find to make
+        # a mapping that is frozen in python so far
+        return MappingProxyType({
+            url: doc_id
+            for url, (doc_id, _) in self._seen_urls.items()
+        })
