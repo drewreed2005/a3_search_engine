@@ -143,6 +143,25 @@ def _validate_paths(partial_paths: list[Path], final_database_path: Path,
         raise ValueError("Final database and postings paths must differ.")
 
 
+def _advance_partial_cursor(cursors: list[sqlite3.Cursor],
+        heap: list[PartialRecord], cursor_index: int) -> None:
+    """
+    Helper that reads the next term record from one partial database into the
+    merge heap.
+    """
+    # selecting using the cursor index
+    row = cursors[cursor_index].fetchone()
+    
+    if row is not None:
+        term, df, data = row
+        
+        # pushing the partial record data with heapq
+        heapq.heappush(
+            heap,
+            (term, cursor_index, df, data),
+        )
+
+
 def _initialize_partial_cursors(
     connections: list[sqlite3.Connection]
 ) -> tuple[list[sqlite3.Cursor], list[PartialRecord]]:
@@ -157,6 +176,10 @@ def _initialize_partial_cursors(
         # getting the sorted term access cursor
         cursor = get_sorted_term_postings_cursor(connection)
         cursors.append(cursor)
+        # advancing once to initialize the heap
+        _advance_partial_cursor(cursors, heap, len(cursors) - 1)
+    
+    return cursors, heap
 
 
 def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
