@@ -4,7 +4,7 @@ parser.py - extracts normal and important text from webpage HTML
 
 import re
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 # just like in Assignment 2, we're using BeautifulSoup
 from bs4 import (
@@ -22,6 +22,7 @@ IGNORE_FILTER = "ignore"
 LXML_PARSER = "lxml"
 COLLECTIVE_WHITESPACE_PATTERN = r"\s+"
 SINGLE_SPACE = " "
+EMPTY = ""
 
 BREAK_TAG_NAME = "br"
 BASE_ELEMENT_NAME = "base"
@@ -128,7 +129,9 @@ class StructuredParsedContent:
     
     text: str
     field_spans: tuple[FieldSpan, ...]
-    links: ExtractedLinks = ExtractedLinks(base_href = None, hrefs = ())
+    links: ExtractedLinks = field(
+        default_factory = lambda: ExtractedLinks(base_href = None, hrefs = ())
+    )
     
     def __post_init__(self) -> None:
         # validating the non-overlapping nature of each span
@@ -348,12 +351,14 @@ class _HTMLTextExtractor:
             self._append_separator()
     
     
-    def extract(self, soup: BeautifulSoup) -> StructuredParsedContent:
+    def extract(self, soup: BeautifulSoup,
+            links: ExtractedLinks) -> StructuredParsedContent:
         """
         Extracts text data and field spans from the given BeautifulSoup tree.
         
         Args:
             soup (BeautifulSoup): the tree from which to extract data
+            links (ExtractedLinks): extracted links to return with content
         
         Returns:
             StructuredParsedContent: parsed text and field span data
@@ -379,7 +384,8 @@ class _HTMLTextExtractor:
         
         return StructuredParsedContent(
             text = text,
-            field_spans = final_spans
+            field_spans = final_spans,
+            links = links
         )
 
 
@@ -428,13 +434,16 @@ def parse_structured_html(html_content: str) -> StructuredParsedContent:
     
     # checking for empty content before performing normal logic
     if not html_content:
-        return StructuredParsedContent(text = "", field_spans = ())
+        return StructuredParsedContent(text = EMPTY, field_spans = ())
     
     soup = BeautifulSoup(html_content, LXML_PARSER)
+    
+    # extracting links before removing non-text elements
+    links = _extract_links(soup)
     
     # removing elements whose contents shouldn't contribute to the index
     for tag in soup.find_all(NON_TEXT_TAGS):
         tag.decompose()
     
     # using the extractor helper to receive output
-    return _HTMLTextExtractor().extract(soup)
+    return _HTMLTextExtractor().extract(soup, links)
