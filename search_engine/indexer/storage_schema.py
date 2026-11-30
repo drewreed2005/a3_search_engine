@@ -20,6 +20,8 @@ storage_schema.py - defines SQLite schemas used by the indexer
 
 import sqlite3
 
+from pathlib import Path
+
 Lexicon = dict[str, tuple[int, int, int]]
 DocumentLookup = dict[int, tuple[str, int]]
 
@@ -82,6 +84,31 @@ POSTINGS_INSERTION_SCRIPT = \
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
 DOCUMENT_SELECTION_SCRIPT = "SELECT doc_id, url, token_count FROM documents"
 SCHEMA_VERSION_SELECTION_SCRIPT = "SELECT value FROM metadata WHERE key = 'schema_version'"
+
+
+def get_connection(path: Path) -> sqlite3.Connection:
+    """
+    Creates a SQLite3 connection object associated with the given path.
+
+    Args:
+        path (Path): path to the file to which a connection should be generated
+
+    Returns:
+        sqlite3.Connection: a SQLite3 connection to the specified path
+    """
+    # enforcing type
+    if not isinstance(path, (Path, str)):
+        raise TypeError(f"Expected path-readable object (got {type(path).__name__}).")
+    
+    # handling any errors associated with beginning this connection
+    try:
+        # (we could ensure the parent directories exist here, but that is more
+        #  likely an outside responsibility, so i chose not to)
+        return sqlite3.connect(path)
+    except sqlite3.OperationalError as error:
+        raise sqlite3.OperationalError(
+            f"Unable to open SQLite database at \"{path}\": {error}"
+        ) from error
 
 
 def initialize_final_database(connection: sqlite3.Connection) -> None:

@@ -80,39 +80,9 @@ def write_partial_index(inverted_index: InvertedIndex, output_path: Path) -> Non
         )
     # ensuring the target directory exists
     output_path.parent.mkdir(parents = True, exist_ok = True)
-
-
-def write_partial_index(inverted_index: InvertedIndex,
-        output_path: Path) -> None:
-    """
-    Writes an in-memory inverted index to a sorted partial index file.
-
-    Args:
-        inverted_index (InvertedIndex): in-memory inverted index
-        output_path (Path): destination path of partial index
-    """
-    # creating the enclosing directory safely if it does not yet exist
-    output_path.parent.mkdir(parents = True, exist_ok = True)
     
-    # opening the file to write safely with context manager
-    with output_path.open(WRITE_MODE, encoding = PARTIAL_INDEX_ENCODING) as file:
-        # terms are sorted before serialization for merge efficiency;
-        # postings are already sorted by document ID
-        for term in sorted(inverted_index):
-            # writing JSON compactly (which does actually reduce intermediate disk usage);
-            json.dump(
-                {TERM_KEY: term, POSTINGS_KEY: inverted_index[term]},
-                file,
-                ensure_ascii = PRESERVE_UNICODE,            # preserving unicode terms
-                separators=(NO_SPACE_COMMA, NO_SPACE_COLON)
-            )
-            file.write(NEWLINE)
-
-# parial index JSON lines should look like this:
-'''
-{"term":"token1","postings":[[0,2,1],[4,9,0]]}
-{"term":"token2","postings":[[0,3,2],[2,3,1]]}
-'''
+    # performing the postings data insertion
+    
 
 
 def _read_next_record(file: TextIO) -> dict[str, Any] | None:
