@@ -28,7 +28,7 @@ READ_BINARY_MODE = "rb"
 START_OF_FILE = 0
 END_OF_FILE = 2
 
-TERM_DF_INDEX = 2
+LEXICON_TERM_DF_INDEX = 2
 
 
 class IndexReader:
@@ -182,7 +182,7 @@ def _get_query_terms_in_retrieval_order(query_terms: list[str],
     """
     unique_terms = list(dict.fromkeys(query_terms))
     return sorted(
-        unique_terms, key = lambda term: lexicon[term][TERM_DF_INDEX]
+        unique_terms, key = lambda term: lexicon[term][LEXICON_TERM_DF_INDEX]
     )
 
 

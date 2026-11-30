@@ -47,12 +47,16 @@ from dataclasses import dataclass
 from math import log as ln
 
 from search_engine.indexer.builder import Posting
-from search_engine.indexer.storage import DOCUMENT_FREQUENCY_KEY
-from search_engine.search.retrieval import DocumentMatches, Lexicon
+from search_engine.indexer.storage_schema import Lexicon
+from search_engine.models import DocumentField, Posting
+
+DocumentMatches = dict[int, dict[str, Posting]]
 
 # setting to 2.0 as described in the theoretical example above
-# (may be modified according to output later)
+# (will need to be changed for full milestone 3 implementation)
 DEFAULT_IMPORTANT_TERM_BOOST = 2.0
+
+LEXICON_TERM_DF_INDEX = 2
 
 # dataclass used to represent a document and its relevance score
 # (more likely overcomplicated good typing behavior because i love it)
@@ -88,6 +92,16 @@ def _calculate_idf(document_count: int, document_frequency: int) -> float:
     return ln(document_count / document_frequency)
 
 
+def _count_important_occurrences(posting: Posting) -> int:
+    """
+    Helper that counts occurrences appearing in at least one non-body field.
+    """
+    return sum(
+        occurrence.fields != DocumentField.BODY
+        for occurrence in posting.occurrences
+    )
+
+
 def _calculate_weighted_tf(tf: int, important_tf: int,
         important_term_boost: float) -> float:
     """
@@ -102,7 +116,7 @@ def _calculate_weighted_tf(tf: int, important_tf: int,
         float: adjusted term frequency
     """
     # performing TF_weighted(t, d) = TF(t, d) + (b - 1) x important_tf(t, d)
-    return tf + (important_term_boost - 1.0) * important_tf
+    return tf + ((important_term_boost - 1.0) * important_tf)
     # (- 1.0 is needed because the important term frequency is already being
     #  added on top of its existing appearance within the normal terms)
 
@@ -129,17 +143,16 @@ def _score_document(postings_by_term: dict[str, Posting],
     score = 0.0
     
     for term, posting in postings_by_term.items():
-        _, tf, important_tf = posting
-        
         # query term frequency allows repeated terms to add weight as described
         query_tf = query_frequencies[term]
         
         # document frequency is already available
-        document_frequency = lexicon[term][DOCUMENT_FREQUENCY_KEY]
-        
+        document_frequency = lexicon[term][LEXICON_TERM_DF_INDEX]
         idf = _calculate_idf(document_count, document_frequency)
+        
+        important_tf = _count_important_occurrences(posting)
         weighted_tf = _calculate_weighted_tf(
-            tf, important_tf, important_term_boost
+            posting.tf, important_tf, important_term_boost
         )
         
         # performing Score(d, q) = ∑_t∈q(TF_weighted(t, d) x IDF(t))
@@ -211,18 +224,3 @@ def rank_documents(matches: DocumentMatches, query_terms: list[str],
         ranked_documents,
         key = lambda result: (-result.score, result.doc_id)
     )
-
-
-# the document on milestone 2 describes using cosine similarlity computation
-# for ranking, which seems to involve measuring the angle between query and
-# document vectors in a way that is both complex (and not yet taught) and also
-# relies on document vector magnitude, which would need to be either calculated
-# off of the existing index information or kept within the index itself through
-# some modification to the indexer implementation
-#
-# i'm willing to do all of these things, but i'm not sure how much it would be
-# wise to go off and attempt to learn on my own before the concepts are fully
-# taught to us
-#
-# i may implement a document TF-IDF vector magnitude file calculated off of
-# existing index data test the concept of using cosine ranking
