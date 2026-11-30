@@ -7,8 +7,17 @@ from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urljoin
 
+from search_engine.indexer.binary import (
+    GRAPH_MAGIC,
+    decode_header,
+    decode_varint,
+    encode_header,
+    encode_varint,
+)
 from search_engine.indexer.reader import normalize_url
 from search_engine.indexer.storage_schema import (
+    GRAPH_FORMAT_VERSION,
+    get_ordered_link_edge_cursor,
     get_ordered_link_reference_cursor,
     insert_link_edge,
 )
@@ -19,6 +28,8 @@ LINK_FETCH_CAP = 1000
 
 GRAPH_TEMP_SUFFIX = ".tmp"
 GRAPH_READ_BUFFER_SIZE = 1
+
+EXCLUSIVE_BINARY_MODE = "xb"
 
 
 def resolve_base_url(source_url: str, base_href: str | None) -> str | None:
@@ -156,6 +167,38 @@ def _validate_paths(output_path: Path, temporary_path: Path) -> None:
         )
 
 
+def _validate_graph_source_id(source_doc_id: int, edge_source_id: int) -> None:
+    """
+    Helper that validates the source document ID with edge source ID.
+    """
+    if edge_source_id < source_doc_id:
+        raise ValueError(
+            "Invalid graph source document ID: "
+            f"{edge_source_id}"
+        )
+
+
+def _validate_graph_target_id(source_doc_id: int, target_doc_id: int,
+        previous_target_id: int, document_count: int) -> None:
+    """
+    Helper that validates the target document ID considering the source info.
+    """
+    if not 0 <= target_doc_id < document_count:
+        raise ValueError(
+            "Invalid graph target document ID: "
+            f"{target_doc_id}"
+        )
+    if target_doc_id == source_doc_id:
+        raise ValueError(
+            f"Self-link found for document {source_doc_id}"
+        )
+    if target_doc_id <= previous_target_id:
+        raise ValueError(
+            "Duplicate or unordered targets for document "
+            f"with ID {source_doc_id}."
+        )
+
+
 def write_graph(connection: sqlite3.Connection, output_path: Path,
         document_count: int) -> int:
     """
@@ -173,8 +216,58 @@ def write_graph(connection: sqlite3.Connection, output_path: Path,
         int: the number of unique directed edges written
     """
     _validate_document_count(document_count)
-
     temporary_path = output_path.with_name(
         output_path.name + GRAPH_TEMP_SUFFIX
     )
     _validate_paths(output_path, temporary_path)
+    
+    # getting the cursor used for link edge traversal
+    cursor = get_ordered_link_edge_cursor(connection)
+    edges_written = 0
+    next_edge = cursor.fetchone()
+    
+    try:
+        with temporary_path.open(EXCLUSIVE_BINARY_MODE) as graph_file:
+            # writing the graph file header
+            graph_file.write(
+                encode_header(
+                    GRAPH_MAGIC,
+                    GRAPH_FORMAT_VERSION,
+                    document_count
+                )
+            )
+            
+            previous_doc_id = 0
+            for source_doc_id in range(document_count):
+                # collecting this document's sorted outgoing targets
+                targets = []
+                previous_target_id = -1
+                
+                while next_edge is not None:
+                    edge_source_id, target_doc_id = next_edge
+                    
+                    _validate_graph_source_id(source_doc_id, edge_source_id)
+                    
+                    if edge_source_id > source_doc_id:
+                        break
+                    
+                    _validate_graph_target_id(source_doc_id, target_doc_id,
+                        previous_target_id, document_count)
+                    
+                    targets.append(target_doc_id)
+                    previous_target_id = target_doc_id
+                    edges_written += 1
+                    
+                    next_edge = cursor.fetchone()
+    
+    except Exception:
+        # deleting the temporary file
+        if temporary_path.exists():
+            temporary_path.unlink()
+        raise
+
+    finally:
+        # ensuring the cursor is closed regardless of errors
+        cursor.close()
+
+    return edges_written
