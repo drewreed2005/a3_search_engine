@@ -6,8 +6,10 @@ import math
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import BinaryIO
 
 from search_engine.indexer.binary import (
+    HEADER_SIZE,
     PAGERANK_MAGIC,
     PAGERANK_RECORD_SIZE,
     PAGERANK_RECORD_STRUCT,
@@ -22,7 +24,8 @@ DEFAULT_DAMPING_FACTOR = 0.85
 DEFAULT_CONVERGENCE_THRESHOLD = 1e-10
 DEFAULT_MAX_ITERATIONS = 100
 
-HEADER_OFFSET_BYTES = 16
+TOTAL_PAGERANK_SCORE_RELATIVE_TOLERANCE = 1e-8
+TOTAL_PAGERANK_SCORE_ABSOLUTE_TOLERANCE = 1e-10
 
 TEMP_SUFFIX = ".tmp"
 READ_BINARY_MODE = "rb"
@@ -229,26 +232,40 @@ def write_pagerank(scores: Sequence[float], output_path: Path) -> None:
         raise
 
 
-def _validate_pagerank_file_header(pagerank_path: Path) -> None:
+def _validate_pagerank_file(pagerank_file: BinaryIO,
+        document_count: int) -> bytes:
     """
     Validates the header and file size of PageRank data file at the given path.
+    Returns the data from the pagerank file.
     """
-    with pagerank_path.open(READ_BINARY_MODE) as pagerank_file:
-        # reading the header
-        header = pagerank_file.read(HEADER_OFFSET_BYTES)
-        document_count = decode_header(
-            header, PAGERANK_MAGIC, PAGERANK_FORMAT_VERSION
-        )
-        
-        expected_size = document_count * PAGERANK_RECORD_SIZE
-        data = pagerank_file.read(expected_size)
-        
-        # checking if the data has been somehow truncated
-        if len(data) != expected_size:
-            raise ValueError("Truncated PageRank data.")
-        # checking if there is trailing data beyond the expected file end
-        if pagerank_file.read(1):
-            raise ValueError("Unexpected trailing data in PageRank file.")
+    expected_size = document_count * PAGERANK_RECORD_SIZE
+    data = pagerank_file.read(expected_size)
+    
+    # checking if the data has been somehow truncated
+    if len(data) != expected_size:
+        raise ValueError("Truncated PageRank data.")
+    # checking if there is trailing data beyond the expected file end
+    if pagerank_file.read(1):
+        raise ValueError("Unexpected trailing data in PageRank file.")
+    
+    return data
+
+
+def _validate_scores(scores: list[float]) -> None:
+    """
+    Helper to validate the calculated scores from a PageRank data file.
+    """
+    # score must be finite and nonnegative
+    if any(not math.isfinite(score) or score < 0 for score in scores):
+        raise ValueError("Invalid PageRank score in binary file.")
+    
+    # scores should add up to close to 1
+    if scores and not math.isclose(
+        sum(scores), 1.0,
+        rel_tol = TOTAL_PAGERANK_SCORE_RELATIVE_TOLERANCE,
+        abs_tol = TOTAL_PAGERANK_SCORE_ABSOLUTE_TOLERANCE
+    ):
+        raise ValueError("PageRank scores are not normalized.")
 
 
 def read_pagerank(pagerank_path: Path) -> list[float]:
@@ -261,4 +278,21 @@ def read_pagerank(pagerank_path: Path) -> list[float]:
     Returns:
         list[float]: scores indexed by document ID
     """
-    _validate_pagerank_file_header(pagerank_path)
+    with pagerank_path.open(READ_BINARY_MODE) as pagerank_file:
+        # reading the header
+        header = pagerank_file.read(HEADER_SIZE)
+        document_count = decode_header(
+            header, PAGERANK_MAGIC, PAGERANK_FORMAT_VERSION
+        )
+        data = _validate_pagerank_file(pagerank_file, document_count)
+    
+    # constructing score list from the PageRank file data
+    scores = [
+        PAGERANK_RECORD_STRUCT.unpack_from(
+            data, doc_id * PAGERANK_RECORD_SIZE
+        )[0]
+        for doc_id in range(document_count)
+    ]
+    _validate_scores(scores)
+    
+    return scores
