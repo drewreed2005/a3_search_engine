@@ -14,6 +14,7 @@ from search_engine.indexer.deduplication import (
     DocumentAdmissionStatistics,
     DocumentAdmissionTracker,
 )
+from search_engine.indexer.graph import resolve_staged_link_edges
 from search_engine.indexer.reader import iter_documents
 from search_engine.indexer.storage import (
     merge_partial_indexes,
@@ -46,6 +47,7 @@ class IndexingSummary:
     documents_indexed: int
     partial_indexes: int
     unique_terms: int
+    edges_inserted: int
 
 
 def get_partial_index_path(
@@ -295,6 +297,12 @@ def build_index(data_directory: Path, index_directory: Path,
                 "the number of admitted documents."
             )
         
+        # resolving the link edges
+        edges_inserted = resolve_staged_link_edges(
+            staging_connection, admission_tracker.url_to_doc_id
+        )
+        staging_connection.commit()
+        
         # indicating success; we're done
         indexing_succeeded = True
         
@@ -306,7 +314,8 @@ def build_index(data_directory: Path, index_directory: Path,
         return IndexingSummary(
             documents_indexed = documents_indexed,
             partial_indexes = len(partial_paths),
-            unique_terms = unique_terms
+            unique_terms = unique_terms,
+            edges_inserted = edges_inserted
         )
 
     except Exception:
@@ -318,11 +327,9 @@ def build_index(data_directory: Path, index_directory: Path,
         raise
     
     finally:
-        # making sure to stage any started connections
+        # closing any started connections
+        
         if staging_connection is not None:
-            if indexing_succeeded:
-                # making sure staging data is securely committed (need links)
-                staging_connection.commit()
             staging_connection.close()
         
         # incomplete builds must not retain the staging database

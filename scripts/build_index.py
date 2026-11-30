@@ -65,6 +65,7 @@ def main() -> None:
     print(f"Documents indexed: {indexing_summary.documents_indexed:,}")
     print(f"Partial indexes created: {indexing_summary.partial_indexes:,}")
     print(f"Unique terms: {indexing_summary.unique_terms:,}")
+    print(f"Graph edges inserted: {indexing_summary.edges_inserted:,}")
     
     print("\nFinal index file sizes:")
     for name, size_bytes in file_sizes_in_bytes.items():
