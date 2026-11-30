@@ -4,6 +4,9 @@ storage.py - handles serialization and merging of inverted index data
 
 import heapq
 import sqlite3
+from collections.abc import Mapping
+from math import isfinite, sqrt
+from math import log as ln
 from pathlib import Path
 
 from search_engine.indexer.binary import POSTINGS_MAGIC, encode_header
@@ -26,6 +29,7 @@ HeapEntry = tuple[str, int, list[Posting]]
 # partial record type alias
 PartialRecord = tuple[str, int, int, bytes]
 # (term, partial database index, document frequency, and posting list BLOB)
+DocumentVectorNorms = Mapping[int, float]
 
 # used in helper
 _PartialTraversalRecord = tuple[int, bytes, int]
@@ -195,8 +199,24 @@ def _merge_term_postings(
     return tuple(merged_postings)
 
 
+def _accumulate_document_norms(postings: tuple[Posting, ...],
+    norms: DocumentVectorNorms) -> None:
+    """
+    Adds each posting's squared log-TF weight to its document's running
+    vector-length total. A document contributes once per term because each
+    posting represents one distinct term in that document.
+    """
+    for posting in postings:
+        weighted_tf = 1.0 + ln(posting.tf)
+        norms[posting.doc_id] = (
+            norms.get(posting.doc_id, 0.0)
+            + weighted_tf ** 2
+        )
+
+
 def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
-        postings_path: Path) -> int:
+        postings_path: Path,
+        document_norms: DocumentVectorNorms | None = None) -> int:
     """
     Merges the SQLite partial indexes into the final SQLite and binary index
     files. Partial databases are read in lexicographic term order; posting

@@ -40,6 +40,7 @@ PAGERANK_FORMAT_VERSION_COLUMN_NAME = "pagerank_format_version"
 MINIMUM_BATCH_SIZE = 1
 DEFAULT_BATCH_SIZE = 1000
 
+FOREIGN_KEY_PRAGMA = "PRAGMA foreign_keys = ON"
 
 FINAL_INDEX_DATABASE_CREATE_SCRIPT = \
     """
@@ -220,7 +221,11 @@ def get_connection(path: Path) -> sqlite3.Connection:
     try:
         # (we could ensure the parent directories exist here, but that is more
         #  likely an outside responsibility, so i chose not to)
-        return sqlite3.connect(path)
+        connection = sqlite3.connect(path)
+        # enforcing foreign key constraints for safety
+        connection.execute(FOREIGN_KEY_PRAGMA)
+        return connection
+        
     except sqlite3.OperationalError as error:
         raise sqlite3.OperationalError(
             f"Unable to open SQLite database at \"{path}\": {error}"
