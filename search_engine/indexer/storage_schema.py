@@ -73,18 +73,6 @@ PARTIAL_INDEX_DATABASE_CREATE_SCRIPT = \
     ) WITHOUT ROWID;
     """
 
-METADATA_INSERTION_SCRIPT = "INSERT INTO metadata (key, value) VALUES (?, ?)"
-POSTINGS_INSERTION_SCRIPT = \
-    """
-    INSERT INTO postings (term, df, data)
-    VALUES (?, ?, ?)
-    """
-TERM_INSERTION_SCRIPT = \
-    """
-    INSERT INTO terms (term, offset, length, df)
-    VALUES (?, ?, ?, ?)
-    """
-
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
 DOCUMENT_SELECTION_SCRIPT = "SELECT doc_id, url, token_count FROM documents"
 SCHEMA_VERSION_SELECTION_SCRIPT = "SELECT value FROM metadata WHERE key = 'schema_version'"
@@ -100,6 +88,23 @@ SORTED_TERM_POSTINGS_SELECTION_SCRIPT = \
     SELECT term, df, data
     FROM postings
     ORDER BY term
+    """
+
+METADATA_INSERTION_SCRIPT = "INSERT INTO metadata (key, value) VALUES (?, ?)"
+POSTINGS_INSERTION_SCRIPT = \
+    """
+    INSERT INTO postings (term, df, data)
+    VALUES (?, ?, ?)
+    """
+TERM_INSERTION_SCRIPT = \
+    """
+    INSERT INTO terms (term, offset, length, df)
+    VALUES (?, ?, ?, ?)
+    """
+DOCUMENT_INSERTION_SCRIPT = \
+    """
+    INSERT INTO documents (doc_id, url, token_count)
+    VALUES (?, ?, ?)
     """
 
 
@@ -276,4 +281,21 @@ def insert_term(connection: sqlite3.Connection, term: str, offset: int,
     connection.execute(
         TERM_INSERTION_SCRIPT,
         (term, offset, length, df)
+    )
+
+
+def insert_document_metadata(connection: sqlite3.Connection, doc_id: int,
+    url: str, token_count: int) -> None:
+    """
+    Inserts one admitted document's metadata into the staging database.
+
+    Args:
+        connection (sqlite3.Connection): SQLite connection to staging database
+        doc_id (int): the document ID of the associated document
+        url (str): the URL associated with this document
+        token_count (int): the total number of tokens in this document
+    """
+    connection.execute(
+        DOCUMENT_INSERTION_SCRIPT,
+        (doc_id, url, token_count),
     )

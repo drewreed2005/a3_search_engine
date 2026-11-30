@@ -158,7 +158,7 @@ class Posting:
 @dataclass(frozen = True)
 class DocumentMetadata:
     """
-    Represents metadata associated with an indexed document
+    Represents metadata associated with an indexed document.
     """
     
     # this will be the actual document ID association
