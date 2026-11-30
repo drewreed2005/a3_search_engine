@@ -18,6 +18,8 @@ class DocumentAdmission:
     """
     
     metadata: DocumentMetadata | None
+    duplicate_of_doc_id: int | None
+    content_conflict: bool
     
     @property
     def admitted(self) -> bool:
@@ -29,3 +31,12 @@ class DocumentAdmission:
             bool: true if the document was admitted; false otherwise
         """
         return self.metadata is not None
+
+
+class DocumentAdmissiontracker:
+    """
+    Assigns final document IDs while rejecting duplicate normalized URLs. First
+    UTL sources ar retained; later doucments are rejected with differing
+    content recorded as conflicts. Only URL strings, final document IDs, and
+    some digested content within a fixed size are retained.
+    """
