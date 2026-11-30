@@ -29,7 +29,7 @@ def _add_occurrences_to_encoding_bytearray(posting: Posting,
         if not isinstance(occurrence, PostingOccurrence):
             raise TypeError("Every occurrence must be a PostingOccurrence instance.")
         # enforcing occurrence order validity
-        if occurrence_index > 0 and occurrence.position <= previous_position:
+        if occurrence_index > FIRST_OCCURRENCE_INDEX and occurrence.position <= previous_position:
             raise ValueError("Occurrence positions must be strictly increasing.")
         
         # further enforcing typing, now for fields
@@ -67,7 +67,7 @@ def _get_postings_data_bytearray(postings: Sequence[Posting]) -> bytearray:
         if not isinstance(posting, Posting):
             raise TypeError("Every posting must be a Posting instance.")
         # enforcing ordering
-        if posting_index > 0 and posting.doc_id <= previous_doc_id:
+        if posting_index > FIRST_POSTING_INDEX and posting.doc_id <= previous_doc_id:
             raise ValueError("Posting document IDs must be strictly increasing.")
         
         # extending with this validated data
@@ -79,7 +79,7 @@ def _get_postings_data_bytearray(postings: Sequence[Posting]) -> bytearray:
         encoded.extend(encode_varint(posting.tf))
         
         # looping each occurrence to add occurence information to the bytearray
-        _add_occurrences_to_encoding_bytearray(posting.occurrences, encoded)
+        _add_occurrences_to_encoding_bytearray(posting, encoded)
         
         previous_doc_id = posting.doc_id
     
@@ -118,6 +118,38 @@ def _get_occurrences(data_view: memoryview, offset: int,
     Helper that loops through and returns a list of all decoded occurrences
     within the given data, as well as the final offset value
     """
+    occurrences: list[PostingOccurrence] = []
+    previous_position = 0
+    
+    for occurrence_index in range(num_occurrences):
+        # getting and validating the position delta data
+        position_delta, offset = decode_varint(data_view, offset)
+        if occurrence_index > FIRST_OCCURRENCE_INDEX and position_delta == 0:
+            raise ValueError("Occurrence positions must be strictly increasing.")
+        position = (
+            position_delta if occurrence_index == FIRST_OCCURRENCE_INDEX
+            else previous_position + position_delta
+        )
+        
+        # getting and validating the field information
+        fields, offset = decode_varint(data_view, offset)
+        if (
+            fields & ~VALID_FIELD_MASK
+            or not fields & int(DocumentField.BODY)
+        ):
+            raise ValueError("Encoded occurrence contains an invalid field representation.")
+        
+        # appending the validated information as a PostingOccurrence
+        occurrences.append(
+            PostingOccurrence(
+                position = position,
+                fields = DocumentField(fields)
+            )
+        )
+        
+        previous_position = position
+    
+    return occurrences, offset
 
 
 def _iter_postings(data_view: memoryview, num_postings: int) -> Iterator[Posting]:
@@ -133,7 +165,7 @@ def _iter_postings(data_view: memoryview, num_postings: int) -> Iterator[Posting
         # getting document ID delta
         doc_id_delta, offset = decode_varint(data_view, offset)
         # validating document ID delta
-        if posting_index > 0 and doc_id_delta == 0:
+        if posting_index > FIRST_POSTING_INDEX and doc_id_delta == 0:
             raise ValueError("Posting document IDs must be strictly increasing.")
         # determining the actual document ID
         doc_id = (
@@ -146,11 +178,13 @@ def _iter_postings(data_view: memoryview, num_postings: int) -> Iterator[Posting
         if tf == 0:
             raise ValueError("Posting term frequency must be positive.")
         
-        occurrences, offset = _get_occurrences(data_view, tf)
+        occurrences, offset = _get_occurrences(data_view, offset, tf)
         yield Posting(
             doc_id = doc_id,
             occurrences = tuple(occurrences)
         )
+        
+        previous_doc_id = doc_id
     
     # final validation step after having yielded all postings
     if offset != len(data_view):
