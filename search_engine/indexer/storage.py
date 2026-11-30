@@ -5,9 +5,8 @@ storage.py - handles serialization and merging of inverted index data
 import heapq
 import json
 import sqlite3
-from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, TextIO
+from typing import TextIO
 
 from search_engine.indexer.binary import POSTINGS_MAGIC, encode_header
 from search_engine.indexer.builder import InvertedIndex, Posting
@@ -20,6 +19,7 @@ from search_engine.indexer.storage_schema import (
     initialize_final_database,
     initialize_partial_database,
     insert_postings,
+    insert_term,
     validate_postings_format_version,
     validate_schema_version,
 )
@@ -297,12 +297,36 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
                 
                 # merging and encoding the combined posting list
                 merged_postings = _merge_term_postings(partial_records)
+                encoded_postings = encode_postings(merged_postings)
                 
                 # recording the location of the posting list
+                offset = postings_file.tell()
+                postings_file.write(encoded_postings)
+                length = len(encoded_postings)
+                df = len(merged_postings)
+                insert_term(
+                    final_connection,
+                    term = current_term,
+                    offset = offset,
+                    length = length,
+                    df = df
+                )
+                
+                term_count += 1
             
-            # establishing the completed header
+            # establishing the completed header information
+            postings_file.seek(0)
+            postings_file.write(
+                encode_header(
+                    POSTINGS_MAGIC,
+                    POSTINGS_FORMAT_VERSION,
+                    term_count
+                )
+            )
         
-        # committing and returning
+        # finally committing and returning
+        final_connection.commit()
+        return term_count
     
     # handling SQL exceptions
     except Exception:
