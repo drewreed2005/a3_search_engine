@@ -12,7 +12,7 @@ from search_engine.indexer.posting_codec import decode_postings, encode_postings
 from search_engine.indexer.storage_schema import (
     POSTINGS_FORMAT_VERSION,
     get_connection,
-    get_sorted_term_postings_cursor,
+    get_ordered_term_postings_cursor,
     initialize_final_database,
     initialize_partial_database,
     insert_postings,
@@ -151,7 +151,7 @@ def _initialize_partial_cursors(
     
     for connection in connections:
         # getting the sorted term access cursor
-        cursor = get_sorted_term_postings_cursor(connection)
+        cursor = get_ordered_term_postings_cursor(connection)
         cursors.append(cursor)
         # advancing once to initialize the heap
         _advance_partial_cursor(cursors, heap, len(cursors) - 1)

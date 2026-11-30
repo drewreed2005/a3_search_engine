@@ -292,7 +292,7 @@ def validate_postings_format_version(connection: sqlite3.Connection) -> None:
         raise ValueError("Unsupported or missing postings format version.")
 
 
-def get_sorted_term_postings_cursor(connection: sqlite3.Connection) -> sqlite3.Cursor:
+def get_ordered_term_postings_cursor(connection: sqlite3.Connection) -> sqlite3.Cursor:
     """
     Returns a cursor used to read lexicographically-ordered term entries in
     the postings database.
@@ -305,6 +305,24 @@ def get_sorted_term_postings_cursor(connection: sqlite3.Connection) -> sqlite3.C
         sqlite3.Cursor: the lexicographic-order term cursor
     """
     return connection.execute(ORDERED_TERM_POSTINGS_SELECTION_SCRIPT)
+
+
+def get_ordered_link_reference_cursor(
+    connection: sqlite3.Connection
+) -> sqlite3.Cursor:
+    """
+    Returns a cursor over staged link references, ordered by source document ID
+    and original anchor order. Documents without anchor references are included
+    with NULL href.
+
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for cursor
+            creation
+
+    Returns:
+        sqlite3.Cursor: the ordered link reference cursor
+    """
+    return connection.execute(ORDERED_LINK_REFERENCE_SELECTION_SCRIPT)
 
 
 def insert_postings(connection: sqlite3.Connection, term: str, df: int,
@@ -417,7 +435,7 @@ def copy_document_metadata(
             f"{MINIMUM_BATCH_SIZE} (was {batch_size})."
         )
     
-    # getting sorted cursor used to access document metadata
+    # getting ordered cursor used to access document metadata
     cursor = source_connection.execute(
         ORDERED_DOCUMENT_METADATA_SELECTION_SCRIPT
     )
