@@ -135,6 +135,32 @@ def calculate_pagerank(adjacency: AdjacencyList,
             (1.0 - damping_factor) / document_count
             + damping_factor * dangling_rank / document_count
         )
+        
+        # storage for the modified ranks (to be assigned at end of iteration)
+        next_ranks = [base_rank] * document_count
+
+        # each source document distributes its rank equally among neighbors
+        for source_id in range(document_count):
+            targets = adjacency[source_id]
+            if not targets:
+                continue
+            contribution = damping_factor * ranks[source_id] / len(targets)
+            # adding contribution to each target
+            for target_id in targets:
+                next_ranks[target_id] += contribution
+
+        # determining the difference between the overall ranks to determine
+        # if convergence has occurred yet
+        difference = sum(
+            abs(next_ranks[doc_id] - ranks[doc_id])
+            for doc_id in range(document_count)
+        )
+
+        ranks = next_ranks
+
+        # breaking out if ranks have converged
+        if difference <= convergence_threshold:
+            break
 
     return ranks
 
