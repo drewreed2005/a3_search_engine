@@ -17,6 +17,12 @@ from search_engine.indexer.storage_schema import (
     insert_postings,
 )
 
+# heap entries in the merge logic contain term, source file index, and postings
+HeapEntry = tuple[str, int, list[Posting]]
+# partial record type alias
+PartialRecord = tuple[str, int, int, bytes]
+# (term, partial database index, document frequency, and posting list BLOB)
+
 # start of constants
 READ_MODE = "r"
 WRITE_MODE = "w"
@@ -43,9 +49,6 @@ NO_SPACE_COLON = ":"
 START_BRACKET_BYTE = b"["
 END_BRACKET_BYTE = b"]"
 COMMA_BYTE = b","
-
-# heap entries in the merge logic contain term, source file index, and postings
-HeapEntry = tuple[str, int, list[Posting]]
 
 
 # updated storage structure for the index:
@@ -108,276 +111,54 @@ def write_partial_index(inverted_index: InvertedIndex, output_path: Path) -> Non
         raise
 
 
-def _read_next_record(file: TextIO) -> dict[str, Any] | None:
+def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
+        postings_path: Path) -> int:
     """
-    Reads the next term record from an open partial index file.
-
+    Merges the SQLite partial indexes into the final SQLite and binary index
+    files. Partial databases are read in lexicographic term order; posting
+    lists for matching terms are decoded, merged by document ID, and re-
+    encoded into the postings binary file. Offsets and lengths are recorded
+    in the final database.
+    
     Args:
-        file (TextIO): the open file positioned at the next record
-
+        partial_paths (list[Path]): paths to completed partial index databases
+        final_database_path (Path): destination for the final SQLite index
+        postings_path (Path): destination for the full postings file
+    
     Returns:
-        dict[str, Any] | None: parsed record or None if the file is exhausted
+        int: the number of distinct terms written to the final index
     """
-    # reading one line (a term's worth of information due to our formatting)
-    line = file.readline()
+    # validating the provided paths
     
-    # returning None if the file is exhausted/empty
-    if not line:
-        return None
+    # ensuring the paths exist
     
-    # otherwise, returning the data interpreted as a standard Python dict
-    return json.loads(line)
+            # establishing connections
 
+            # validating all partial databases
 
-def _initialize_merge_heap(partial_files: list[TextIO]) -> list[HeapEntry]:
-    """
-    Initializes the merge heap with the first record from each file.
+        # creating the final index database
 
-    Args:
-        partial_files (list[TextIO]): open partial index files
-
-    Returns:
-        list[HeapEntry]: min-heap containing the first records from each file
-    """
-    # heap is represented here as a list of HeapEntry;
-    # python heapq is used to enforce actual behavior
-    heap: list[HeapEntry] = []
-    
-    for file_index, file in enumerate(partial_files):
-        # reading the first record from each of the partial files into the heap
-        record = _read_next_record(file)
+        # establishing cursors for each connection
         
-        # if None, it means the file is empty (not even a first term exists)
-        if record is not None:
-            # using Python standard library heapq for min-heap algorithm
-            heapq.heappush(
-                heap, (record[TERM_KEY], file_index, record[POSTINGS_KEY])
-            )
-    
-    # returning initialized heap
-    return heap
-
-
-def _advance_merge_heap(heap: list[HeapEntry], partial_files: list[TextIO],
-        file_index: int) -> None:
-    """
-    Reads the next record from a consumed partial index into the heap.
-
-    Args:
-        heap (list[HeapEntry]): the active merge heap
-        partial_files (list[TextIO]): open partial index files
-        file_index (int): Index of the file whose record was consumed.
-    """
-    # reading the next term record from the partial index at the given index
-    record = _read_next_record(partial_files[file_index])
-    
-    # pushing to the heap if the file is not exhausted
-    if record is not None:
-        heapq.heappush(
-            heap, (record[TERM_KEY], file_index, record[POSTINGS_KEY])
-        )
-
-
-def _iter_merged_postings(partial_files: list[TextIO],
-        heap: list[HeapEntry]) -> Iterator[tuple[str, Posting]]:
-    """
-    Yields individual postings in term and document ID order, grouped naturally
-    by the heap structure.
-
-    Args:
-        partial_files (list[TextIO]): open partial index files
-        heap (list[HeapEntry]): an (initialized) merge heap
-
-    Yields:
-        tuple[str, Posting]: a term and one associated posting each iteration
-    """
-    # merging while the heap is not empty
-    while heap:
-        # getting all relevant information from the "smallest" item in the heap
-        term, file_index, postings = heapq.heappop(heap)
+        # writing postings information
         
-        # streaming postings individually for memory efficiency
-        # (especially important for frequently recurring terms)
-        for posting in postings:
-            yield term, tuple(posting)
-
-        # advancing this file after its current record is consumed
-        # (moving on to its next line of term info)
-        _advance_merge_heap(heap, partial_files, file_index)
-
-
-def _write_lexicon_entry(lexicon_file: TextIO, term: str, offset: int,
-        length: int, document_frequency: int, is_first_entry: bool) -> None:
-    """
-    Writes one term's metadata to the final lexicon at the open file location.
-    
-    Args:
-        lexicon_file (TextIO): open lexicon output file
-        term (str): the indexed term
-        offset (int): the starting byte position in the postings file
-        length (int): number of bytes occupied by this term's postings list
-        document_frequency (int): number of documents containing the term
-        is_first_entry (bool): if this is the first lexicon entry (special)
-    """
-    # adding a comma only if this is not the first entry
-    if not is_first_entry:
-        lexicon_file.write(NO_SPACE_COMMA)
-    
-    # serializing term key in lexicon JSON file
-    json.dump(term, lexicon_file, ensure_ascii = PRESERVE_UNICODE)
-    lexicon_file.write(NO_SPACE_COLON)
-    
-    # serializing postings file information
-    json.dump(
-        {
-            OFFSET_KEY: offset,
-            LENGTH_KEY: length,
-            DOCUMENT_FREQUENCY_KEY: document_frequency
-        },
-        lexicon_file,
-        separators = (NO_SPACE_COMMA, NO_SPACE_COLON)
-    )
-
-
-def _write_final_index(merged_postings: Iterator[tuple[str, Posting]],
-        lexicon_path: Path, postings_path: Path) -> int:
-    """
-    Writes sorted merged postings and their metadata to the final index.
-
-    Args:
-        merged_postings (Iterator[tuple[str, Posting]]): ordered iterator
-            stream of term-posting pairs
-        lexicon_path: destination for final term metadata
-        postings_path: destination for final postings data
-
-    Returns:
-        int: the number of distinct terms written
-    """
-    
-    # making the lexicon and postings destination paths safely, if necessary
-    lexicon_path.parent.mkdir(parents = True, exist_ok = True)
-    postings_path.parent.mkdir(parents = True, exist_ok = True)
-    
-    # preparing to iterate terms
-    unique_term_count = 0
-    current_term: str | None = None
-    current_offset = 0              # starting position of the term's postings
-    current_df = 0                  # number of postings written for this term
-    is_first_posting = True         # used for comma formatting
-    is_first_lexicon_entry = True   # also used for comma formatting
-    
-    # opening the output files to write
-    with (
-        postings_path.open(WRITE_BYTES_MODE) as postings_file,
-        lexicon_path.open(WRITE_MODE, encoding = LEXICON_ENCODING) as lexicon_file
-    ):
-        lexicon_file.write(START_BRACE)
+        # processing terms in lexicographic order
         
-        # iterating each term and associated posting list
-        # (note that merged_postings is an iterator; file is written over time)
-        for term, posting in merged_postings:
-            # if the term is a new term and the current term isn't None
-            # (initial), the previous postings list is complete
-            if term != current_term:
-                # closing the previous posting list and writing to the lexicon
-                # if the current term isn't None (indicating initial iteration)
-                if current_term is not None:
-                    postings_file.write(END_BRACKET_BYTE)
-                    
-                    # calculating byte length with stream position and offset
-                    byte_length = postings_file.tell() - current_offset
-                    _write_lexicon_entry(
-                        lexicon_file,
-                        current_term,
-                        current_offset,
-                        byte_length,
-                        current_df,
-                        is_first_lexicon_entry
-                    )
-                    is_first_lexicon_entry = False
-            
-                # beginning a new postings list at the current byte position
-                current_term = term
-                current_offset = postings_file.tell()
-                current_df = 0
-                is_first_posting = True
-                unique_term_count += 1
+                # collecting all occurrences of the term across the partial DBs
                 
-                postings_file.write(START_BRACKET_BYTE)
-        
-            # writing the current posting (leading with a comma if necessary)
-            if not is_first_posting:
-                postings_file.write(COMMA_BYTE)
+                # advancing cursors that read
             
-            postings_file.write(
-                # posting is encoded as compactly as possible
-                json.dumps(
-                    posting, separators = (NO_SPACE_COMMA, NO_SPACE_COLON)
-                ).encode(POSTINGS_ENCODING)
-            )
+            # merging and encoding the combined posting list
             
-            # noting the additional posting for this term
-            is_first_posting = False
-            current_df += 1
+            # recording the location of the posting list
         
-        # finalizing the last term after the postings iterator is exhausted
-        if current_term is not None:
-            # writing final bracket for postings
-            postings_file.write(END_BRACKET_BYTE)
-            
-            # writing final entry
-            byte_length = postings_file.tell() - current_offset
-            _write_lexicon_entry(
-                lexicon_file,
-                current_term,
-                current_offset,
-                byte_length,
-                current_df,
-                is_first_lexicon_entry
-            )
-            is_first_lexicon_entry = False
-        
-        # closing with final brace
-        lexicon_file.write(END_BRACE)
+        # establishing the completed header
     
-    return unique_term_count
-
-
-def merge_partial_indexes(partial_paths: list[Path], lexicon_path: Path,
-    postings_path: Path) -> int:
-    """
-    Merges sorted partial indexes into a final on-disk index. Merge uses a min-
-    heap structure to enforce term ordering and ensure efficiency.
-
-    Args:
-        partial_paths (list[Path]): partial index files in creation order
-        lexicon_path (Path): destination path of final term metadata
-        postings_path (Path): destination path of final postings data
-
-    Returns:
-        int: number of distinct terms written in the final index
-    """
-    # opening files to centralize resource management
-    partial_files = [
-        path.open(READ_MODE, encoding = PARTIAL_INDEX_ENCODING)
-        for path in partial_paths
-    ]
+    # committing and returning
     
-    # try/finally block ensures partial index files are always closed,
-    # even if an error is raised
-    try:
-        # initializing the heap with the first terms from the partial indexes
-        heap = _initialize_merge_heap(partial_files)
-        
-        # merging postings from each of the partial index files
-        merged_postings = _iter_merged_postings(partial_files, heap)
-        
-        # writing the final index at target paths using the merged postings
-        return _write_final_index(merged_postings, lexicon_path, postings_path)
+    # handling SQL exceptions
     
-    finally:
-        for file in partial_files:
-            file.close()
+    # ensuring all connections are closed even if an exception occurs
 
 
 def write_document_metadata_record(document: Document,
