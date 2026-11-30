@@ -15,6 +15,7 @@ from search_engine.indexer.storage import (
     write_partial_index,
 )
 from search_engine.indexer.storage_schema import (
+    copy_document_metadata,
     get_connection,
     initialize_document_staging_database,
     insert_document_metadata,

@@ -33,6 +33,9 @@ POSTINGS_FORMAT_VERSION_COLUMN_NAME = "postings_format_version"
 GRAPH_FORMAT_VERSION_COLUMN_NAME = "graph_format_version"
 PAGERANK_FORMAT_VERSION_COLUMN_NAME = "pagerank_format_version"
 
+MINIMUM_BATCH_SIZE = 1
+DEFAULT_BATCH_SIZE = 1000
+
 
 FINAL_INDEX_DATABASE_CREATE_SCRIPT = \
     """
@@ -95,6 +98,12 @@ SORTED_TERM_POSTINGS_SELECTION_SCRIPT = \
     SELECT term, df, data
     FROM postings
     ORDER BY term
+    """
+SORTED_DOCUMENT_METADATA_SELECTION_SCRIPT = \
+    """
+    SELECT doc_id, url, token_count
+    FROM documents
+    ORDER BY doc_id
     """
 
 METADATA_INSERTION_SCRIPT = "INSERT INTO metadata (key, value) VALUES (?, ?)"
@@ -315,3 +324,46 @@ def insert_document_metadata(connection: sqlite3.Connection, doc_id: int,
         DOCUMENT_INSERTION_SCRIPT,
         (doc_id, url, token_count),
     )
+
+
+def copy_document_metadata(
+    source_connection: sqlite3.Connection,
+    destination_connection: sqlite3.Connection,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+) -> int:
+    """
+    Copies staged document metadata into the final index database, transferring
+    rows incrementally to prevent excessive memory use.
+    
+    Args:
+        connection (sqlite3.Connection): SQLite connection to staging database
+        doc_id (int): the document ID of the associated document
+        url (str): the URL associated with this document
+        token_count (int): the total number of tokens in this document
+
+    Returns:
+        int: the number of document records copied
+    """
+    
+    # validating batch size
+    if batch_size < MINIMUM_BATCH_SIZE:
+        raise ValueError(
+            "Batch size must be at least "
+            f"{MINIMUM_BATCH_SIZE} (was {batch_size})."
+        )
+    
+    # getting sorted cursor used to access document metadata
+    cursor = source_connection.execute(
+        SORTED_DOCUMENT_METADATA_SELECTION_SCRIPT
+    )
+
+    # copying staged document metadata
+    documents_copied = 0
+    while rows := cursor.fetchmany(batch_size):
+        destination_connection.executemany(
+            DOCUMENT_INSERTION_SCRIPT,
+            rows,
+        )
+        documents_copied += len(rows)
+
+    return documents_copied
