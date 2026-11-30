@@ -22,6 +22,8 @@ DEFAULT_DAMPING_FACTOR = 0.85
 DEFAULT_CONVERGENCE_THRESHOLD = 1e-10
 DEFAULT_MAX_ITERATIONS = 100
 
+HEADER_OFFSET_BYTES = 16
+
 TEMP_SUFFIX = ".tmp"
 READ_BINARY_MODE = "rb"
 EXCLUSIVE_BINARY_MODE = "xb"
@@ -225,3 +227,38 @@ def write_pagerank(scores: Sequence[float], output_path: Path) -> None:
         if temporary_path.exists():
             temporary_path.unlink()
         raise
+
+
+def _validate_pagerank_file_header(pagerank_path: Path) -> None:
+    """
+    Validates the header and file size of PageRank data file at the given path.
+    """
+    with pagerank_path.open(READ_BINARY_MODE) as pagerank_file:
+        # reading the header
+        header = pagerank_file.read(HEADER_OFFSET_BYTES)
+        document_count = decode_header(
+            header, PAGERANK_MAGIC, PAGERANK_FORMAT_VERSION
+        )
+        
+        expected_size = document_count * PAGERANK_RECORD_SIZE
+        data = pagerank_file.read(expected_size)
+        
+        # checking if the data has been somehow truncated
+        if len(data) != expected_size:
+            raise ValueError("Truncated PageRank data.")
+        # checking if there is trailing data beyond the expected file end
+        if pagerank_file.read(1):
+            raise ValueError("Unexpected trailing data in PageRank file.")
+
+
+def read_pagerank(pagerank_path: Path) -> list[float]:
+    """
+    Loads and validates a serialized PageRank score file.
+    
+    Args:
+        pagerank_path (Path): path to the PageRank score binary file
+    
+    Returns:
+        list[float]: scores indexed by document ID
+    """
+    _validate_pagerank_file_header(pagerank_path)
