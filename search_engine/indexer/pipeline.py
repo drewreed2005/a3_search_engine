@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from search_engine.indexer.builder import InvertedIndex, add_document_to_index
+from search_engine.indexer.deduplication import DocumentAdmissionTracker
 from search_engine.indexer.reader import iter_documents
 from search_engine.indexer.storage import (
     merge_partial_indexes,
@@ -103,6 +104,14 @@ def _create_index_paths(
     # forming the staging database file path
     staging_path = index_directory / DOCUMENT_METADATA_STAGING_FILE_NAME
     
+    # ensuring all output files do not already exist,
+    # such as from some earlier indexing
+    for output_path in (final_database_path, postings_path, staging_path):
+        if output_path.exists():
+            raise FileExistsError(
+                f"Index output file already exists: {output_path}"
+            )
+    
     return partial_directory, final_database_path, postings_path, staging_path
 
 
@@ -137,4 +146,41 @@ def build_index(data_directory: Path, index_directory: Path,
     partial_directory, final_database_path, postings_path, staging_path = \
         _create_index_paths(index_directory)
     
-    # 
+    # establishing the inverted index and paths to partial indices
+    inverted_index: InvertedIndex = {}
+    partial_paths: list[Path] = []
+    # setting up the document admission tracker
+    admission_tracker = DocumentAdmissionTracker()
+    # preparing to store important stats
+    documents_indexed = 0
+    documents_since_flush = 0
+    
+    staging_connection: sqlite3.Connection | None = None
+    # flag used to make sure the state does not become invalid
+    indexing_succeeded = False
+    
+    try:
+        pass
+    
+    except Exception:
+        # making sure not to leave an incomplete final index that looks usable
+        for output_path in (final_database_path, postings_path):
+            if output_path.exists():
+                output_path.unlink()
+        
+        raise
+    
+    finally:
+        # making sure to stage any started connections
+        if staging_connection is not None:
+            staging_connection.close()
+        
+        # we don't need this anymore once processing is over
+        if staging_path.exists():
+            staging_path.unlink()
+        
+        # removing partial indexes only after successfully finalizing the index
+        if indexing_succeeded:
+            for partial_path in partial_paths:
+                if partial_path.exists():
+                    partial_path.unlink()
