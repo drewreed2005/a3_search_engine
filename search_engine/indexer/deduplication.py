@@ -40,7 +40,18 @@ class DocumentAdmission:
         return self.doc_id is not None
 
 
-class DocumentAdmissiontracker:
+@dataclass(frozen = True)
+class DeduplicationStatistics:
+    """
+    A summary of source document admission decisions.
+    """
+    source_documents_seen: int
+    documents_admitted: int
+    duplicates_rejected: int
+    conflicting_duplicates: int
+
+
+class DocumentAdmissionTracker:
     """
     Assigns final document IDs while rejecting duplicate normalized URLs. First
     UTL sources ar retained; later doucments are rejected with differing
@@ -64,7 +75,7 @@ class DocumentAdmissiontracker:
         
         Args:
             document (Document): _description_
-
+        
         Returns:
             DocumentAdmission: _description_
         """
@@ -94,3 +105,14 @@ class DocumentAdmissiontracker:
                 duplicate_of_doc_id = existing_doc_id,
                 content_conflict = content_conflict
             )
+        
+        # otherwise, there is no match, so this document is admitted
+        doc_id = self._documents_admitted
+        self._seen_urls[normalized_url] = (doc_id, content_hash)
+        self._documents_admitted += 1
+        
+        return DocumentAdmission(
+            doc_id = doc_id,
+            duplicate_of_doc_id = None,
+            content_conflict = False
+        )
