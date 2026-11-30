@@ -26,3 +26,20 @@ DOCUMENTS_INDEXED_KEY = "documents_indexed"
 PARTIAL_INDEXES_KEY = "partial_indexes"
 UNIQUE_TERMS_KEY = "unique_terms"
 
+
+def get_partial_index_path(
+    partial_index_directory: Path,
+    file_number: int
+) -> Path:
+    """
+    Constructs a deterministic filename for a partial index file.
+
+    Args:
+        partial_index_directory (Path): the directory in which the partial
+            index file is kept
+        file_number (int): the next number of partial index file to use here
+
+    Returns:
+        Path: the partial index file path
+    """
+    return partial_index_directory / f"partial_{file_number:05d}.sqlite3"
