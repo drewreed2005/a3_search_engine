@@ -2,7 +2,7 @@
 posting_codec.py - encodes and decodes positional posting lists
 '''
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 from search_engine.indexer.binary import decode_varint, encode_varint
 from search_engine.models import DocumentField, Posting, PostingOccurrence
@@ -53,6 +53,7 @@ def _add_occurrences_to_encoding_bytearray(posting: Posting,
         
         previous_position = occurrence.position
 
+
 def _get_postings_data_bytearray(postings: Sequence[Posting]) -> bytearray:
     """
     Helper that returns a bytearray containing encoded document ID delta data,
@@ -84,6 +85,7 @@ def _get_postings_data_bytearray(postings: Sequence[Posting]) -> bytearray:
     
     return encoded
 
+
 def encode_postings(postings: Sequence[Posting]) -> bytes:
     """
     Encodes a term's document postings with delta-encoded varints. Document IDs
@@ -109,6 +111,18 @@ def encode_postings(postings: Sequence[Posting]) -> bytes:
     
     return bytes(encoded)
 
+
+def _iter_postings(data_view: memoryview, df: int) -> Iterator[Posting]:
+    """
+    Helper that yields each Posting object in sequential order within the given
+    encoded data.
+    """
+    # preparing validation loop variables
+    offset = 0
+    previous_doc_id = 0
+    
+
+
 def decode_postings(data: bytes | memoryview, df: int) -> tuple[Posting, ...]:
     """
     Decodes posting list data into its original model objects. The given
@@ -122,3 +136,13 @@ def decode_postings(data: bytes | memoryview, df: int) -> tuple[Posting, ...]:
     Returns:
         tuple[Posting, ...]: reconstructed document posting data
     """
+    # enforcing types
+    if not isinstance(data, (bytes, memoryview)):
+        raise TypeError("Posting data must be bytes or a memoryview.")
+    if type(df) is not int:
+        raise TypeError("Document frequency must be an integer.")
+    # enforcing basic document frequency validity (at least one)
+    if df <= 0:
+        raise ValueError("Document frequency must be positive.")
+    
+    return tuple(_iter_postings(memoryview(data), df))
