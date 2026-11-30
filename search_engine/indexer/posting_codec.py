@@ -8,7 +8,50 @@ from search_engine.indexer.binary import decode_varint, encode_varint
 from search_engine.models import DocumentField, Posting, PostingOccurrence
 
 FIRST_POSTING_INDEX = 0
+FIRST_OCCURRENCE_INDEX = 0
 
+# combining every defined field bit so that unknown flags can be rejected
+VALID_FIELD_MASK = 0
+for field in DocumentField:
+    VALID_FIELD_MASK |= int(field)
+
+
+def _add_occurrences_to_encoding_bytearray(posting: Posting,
+        encoded: bytearray) -> None:
+    """
+    Helper that adds each occurrence in a posting to the byte representation.
+    """
+    
+    # tracking the previous position for validation
+    previous_position = 0
+    for occurrence_index, occurrence in enumerate(posting.occurrences):
+        # enforcing types
+        if not isinstance(occurrence, PostingOccurrence):
+            raise TypeError("Every occurrence must be a PostingOccurrence instance.")
+        # enforcing occurrence order validity
+        if occurrence_index > 0 and occurrence.position <= previous_position:
+            raise ValueError("Occurrence positions must be strictly increasing.")
+        
+        # further enforcing typing, now for fields
+        if not isinstance(occurrence.fields, DocumentField):
+            raise TypeError("Occurrence fields must be a DocumentField.")
+        # ensuring the fields are all valid, recognized fields
+        field_mask = int(occurrence.fields)
+        if (
+            field_mask & ~VALID_FIELD_MASK
+            or not field_mask & int(DocumentField.BODY)
+        ):
+            raise ValueError("Occurrence contains an invalid field representation.")
+        
+        # extending the raw representation with this validated info
+        position_delta = (
+            occurrence.position if occurrence_index == FIRST_OCCURRENCE_INDEX
+            else occurrence.position - previous_position
+        )
+        encoded.extend(encode_varint(position_delta))
+        encoded.extend(encode_varint(field_mask))
+        
+        previous_position = occurrence.position
 
 def _get_postings_data_bytearray(postings: Sequence[Posting]) -> bytearray:
     """
@@ -19,7 +62,7 @@ def _get_postings_data_bytearray(postings: Sequence[Posting]) -> bytearray:
     previous_doc_id = 0
     
     for posting_index, posting in enumerate(postings):
-        # further enforcing types
+        # enforcing types
         if not isinstance(posting, Posting):
             raise TypeError("Every posting must be a Posting instance.")
         # enforcing ordering
@@ -35,6 +78,9 @@ def _get_postings_data_bytearray(postings: Sequence[Posting]) -> bytearray:
         encoded.extend(encode_varint(posting.tf))
         
         # looping each occurrence to add occurence information to the bytearray
+        _add_occurrences_to_encoding_bytearray(posting.occurrences, encoded)
+        
+        previous_doc_id = posting.doc_id
     
     return encoded
 
