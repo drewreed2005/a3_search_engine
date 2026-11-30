@@ -4,6 +4,7 @@ graph.py - resolves document hyperlinks and constructs the directed link graph
 
 import sqlite3
 from collections.abc import Mapping
+from pathlib import Path
 from urllib.parse import urljoin
 
 from search_engine.indexer.reader import normalize_url
@@ -15,6 +16,9 @@ from search_engine.indexer.storage_schema import (
 URLToDocID = Mapping[str, int]
 
 LINK_FETCH_CAP = 1000
+
+GRAPH_TEMP_SUFFIX = ".tmp"
+GRAPH_READ_BUFFER_SIZE = 1
 
 
 def resolve_base_url(source_url: str, base_href: str | None) -> str | None:
@@ -128,3 +132,49 @@ def resolve_staged_link_edges(connection: sqlite3.Connection,
                 edges_inserted += 1
 
     return edges_inserted
+
+
+def _validate_document_count(document_count: int) -> None:
+    """
+    Helper to validate supplied document count argument.
+    """
+    if not isinstance(document_count, int):
+        raise TypeError("Document count must be an integer.")
+    if not 0 <= document_count <= (1 << 64) - 1:
+        raise ValueError("Document count is outside the unsigned 64-bit range.")
+
+
+def _validate_paths(output_path: Path, temporary_path: Path) -> None:
+    """
+    Helper to validate the path and its derivative temporary file path.
+    """
+    if output_path.exists():
+        raise FileExistsError(f"Graph output already exists: {output_path}")
+    if temporary_path.exists():
+        raise FileExistsError(
+            f"Temporary graph output already exists: {temporary_path}"
+        )
+
+
+def write_graph(connection: sqlite3.Connection, output_path: Path,
+        document_count: int) -> int:
+    """
+    Serializes the staged directed graph into a binary file. Every indexed
+    document receives a single adjacency record, including those with no
+    outgoing edges.
+
+    Args:
+        connection (sqlite3.Connection): SQLite connection containing resolved
+            link edges
+        output_path (Path): destination path for graph binary file
+        document_count (int): numebr of indexed documents
+
+    Returns:
+        int: the number of unique directed edges written
+    """
+    _validate_document_count(document_count)
+
+    temporary_path = output_path.with_name(
+        output_path.name + GRAPH_TEMP_SUFFIX
+    )
+    _validate_paths(output_path, temporary_path)
