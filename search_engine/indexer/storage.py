@@ -4,7 +4,6 @@ storage.py - handles serialization and merging of inverted index data
 
 import heapq
 import sqlite3
-from collections.abc import Mapping
 from math import isfinite, sqrt
 from math import log as ln
 from pathlib import Path
@@ -18,6 +17,8 @@ from search_engine.indexer.storage_schema import (
     get_ordered_term_postings_cursor,
     initialize_final_database,
     initialize_partial_database,
+    insert_document_norms,
+    insert_missing_document_norms,
     insert_postings,
     insert_term,
     validate_postings_format_version,
@@ -29,7 +30,6 @@ HeapEntry = tuple[str, int, list[Posting]]
 # partial record type alias
 PartialRecord = tuple[str, int, int, bytes]
 # (term, partial database index, document frequency, and posting list BLOB)
-DocumentVectorNorms = Mapping[int, float]
 
 # used in helper
 _PartialTraversalRecord = tuple[int, bytes, int]
@@ -199,8 +199,8 @@ def _merge_term_postings(
     return tuple(merged_postings)
 
 
-def _accumulate_document_norms(postings: tuple[Posting, ...],
-    norms: DocumentVectorNorms) -> None:
+def _accumulate_document_norm_squares(postings: tuple[Posting, ...],
+    norm_squares: dict[int, float]) -> None:
     """
     Adds each posting's squared log-TF weight to its document's running
     vector-length total. A document contributes once per term because each
@@ -208,15 +208,15 @@ def _accumulate_document_norms(postings: tuple[Posting, ...],
     """
     for posting in postings:
         weighted_tf = 1.0 + ln(posting.tf)
-        norms[posting.doc_id] = (
-            norms.get(posting.doc_id, 0.0)
+        norm_squares[posting.doc_id] = (
+            norm_squares.get(posting.doc_id, 0.0)
             + weighted_tf ** 2
         )
 
 
 def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
         postings_path: Path,
-        document_norms: DocumentVectorNorms | None = None) -> int:
+        norm_squares: dict[int, float] | None = None) -> int:
     """
     Merges the SQLite partial indexes into the final SQLite and binary index
     files. Partial databases are read in lexicographic term order; posting
@@ -287,8 +287,12 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
                     # advancing cursors that read a record in
                     _advance_partial_cursor(cursors, heap, cursor_index)
                 
-                # merging and encoding the combined posting list
+                # merging the posting list
                 merged_postings = _merge_term_postings(partial_records)
+                # handling norm accumulations if possible
+                if norm_squares is not None:
+                    _accumulate_document_norm_squares(merged_postings, norm_squares)
+                # encoding the combined posting list
                 encoded_postings = encode_postings(merged_postings)
                 
                 # recording the location of the posting list
@@ -339,3 +343,26 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
         
         for connection in partial_connections:
             connection.close()
+
+
+def write_document_norms(final_database_path: Path,
+        norm_squares: dict[int, float]) -> None:
+    """
+    Converts accumulated squared vector lengths into document norms and
+    writes them in the final index database. Documents without indexed terms
+    are assigned a norm of zero.
+    """
+    document_norms: list[tuple[int, float]] = []
+
+    for doc_id, squared_length in norm_squares.items():
+        if not isfinite(squared_length) or squared_length < 0.0:
+            raise ValueError(
+                f"Invalid squared vector length for document {doc_id}."
+            )
+
+        document_norms.append((doc_id, sqrt(squared_length)))
+
+    # writing norms to the final database
+    with get_connection(final_database_path) as connection:
+        insert_document_norms(connection, document_norms)
+        insert_missing_document_norms(connection)
