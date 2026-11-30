@@ -112,7 +112,15 @@ def encode_postings(postings: Sequence[Posting]) -> bytes:
     return bytes(encoded)
 
 
-def _iter_postings(data_view: memoryview, df: int) -> Iterator[Posting]:
+def _get_occurrences(data_view: memoryview, offset: int,
+        num_occurrences: int) -> tuple[list[PostingOccurrence], int]:
+    """
+    Helper that loops through and returns a list of all decoded occurrences
+    within the given data, as well as the final offset value
+    """
+
+
+def _iter_postings(data_view: memoryview, num_postings: int) -> Iterator[Posting]:
     """
     Helper that yields each Posting object in sequential order within the given
     encoded data.
@@ -121,6 +129,32 @@ def _iter_postings(data_view: memoryview, df: int) -> Iterator[Posting]:
     offset = 0
     previous_doc_id = 0
     
+    for posting_index in range(num_postings):
+        # getting document ID delta
+        doc_id_delta, offset = decode_varint(data_view, offset)
+        # validating document ID delta
+        if posting_index > 0 and doc_id_delta == 0:
+            raise ValueError("Posting document IDs must be strictly increasing.")
+        # determining the actual document ID
+        doc_id = (
+            doc_id_delta if posting_index == FIRST_POSTING_INDEX
+            else previous_doc_id + doc_id_delta
+        )
+        
+        # getting and validating the term frequency
+        tf, offset = decode_varint(data_view, offset)
+        if tf == 0:
+            raise ValueError("Posting term frequency must be positive.")
+        
+        occurrences, offset = _get_occurrences(data_view, tf)
+        yield Posting(
+            doc_id = doc_id,
+            occurrences = tuple(occurrences)
+        )
+    
+    # final validation step after having yielded all postings
+    if offset != len(data_view):
+        raise ValueError("Posting data contains unexpected trailing bytes.")
 
 
 def decode_postings(data: bytes | memoryview, df: int) -> tuple[Posting, ...]:
