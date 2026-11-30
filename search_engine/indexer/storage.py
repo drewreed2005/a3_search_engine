@@ -41,33 +41,40 @@ COMMA_BYTE = b","
 # heap entries in the merge logic contain term, source file index, and postings
 HeapEntry = tuple[str, int, list[Posting]]
 
-# TODO:
-# see what is mentioned in builder about the restructuring
-# and consider the notes about potentially converting other file structures
-# to non-JSON storage
-# (the current forms maybe acceptable, though, especially since they'll largely
-#  be kept in memory after an initial read)
+
+# updated storage structure for the index:
+# index/
+# |—— partials/
+# |   |—— partial_00000.sqlite3
+# |   |—— partial_00001.sqlite3
+# |   |—— ...
+# |—— index.sqlite3
+# |—— postings.bin
+# |—— graph.bin
+# |—— pagerank.bin
+#
+# this file defines the sqlite schema for the final and partial index tables
+# 
+# the data that was formerly represented as JSON will still be represented
+# similarly here, and will be held in memory for direct access
 
 
-'''
-STORAGE STRUCTURE:
+def write_partial_index(inverted_index: InvertedIndex, output_path: Path) -> None:
+    """
+    Writes an in-memory inverted index to a SQLite partial index database, with
+    terms inserted in sorted order. Posting lists are encoded into binary BLOB
+    representations with document frequency stored separately.
 
-index/
-├── partials/
-│   ├── partial_00000.jsonl
-│   ├── partial_00001.jsonl
-│   └── ...
-├── lexicon.json
-├── postings.bin
-└── documents.jsonl
-
-• index folder contains all index-related generated files
-• partials folder contains sorted intermediate indexes
-• lexicon.json maps terms to document frequency and location in postings.bin
-    • location represented as offset and length
-• postings.bin stores final postings lists
-• documents.jsonl maps document IDs to corresponding URLs
-'''
+    Args:
+        inverted_index (InvertedIndex): in-memory inverted index for one batch
+        output_path (Path): destination path of the partial database
+    """
+    if output_path.exists():
+        raise FileExistsError(
+            f"Partial index file already exists: {output_path}"
+        )
+    # ensuring the target directory exists
+    output_path.parent.mkdir(parents = True, exist_ok = True)
 
 
 def write_partial_index(inverted_index: InvertedIndex,
