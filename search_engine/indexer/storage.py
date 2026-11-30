@@ -9,10 +9,12 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, TextIO
 
+from search_engine.indexer.binary import POSTINGS_MAGIC, encode_header
 from search_engine.indexer.builder import InvertedIndex, Posting
 from search_engine.indexer.document import Document
 from search_engine.indexer.posting_codec import encode_postings
 from search_engine.indexer.storage_schema import (
+    POSTINGS_FORMAT_VERSION,
     get_connection,
     get_sorted_term_postings_cursor,
     initialize_final_database,
@@ -27,6 +29,9 @@ HeapEntry = tuple[str, int, list[Posting]]
 # partial record type alias
 PartialRecord = tuple[str, int, int, bytes]
 # (term, partial database index, document frequency, and posting list BLOB)
+
+# used in helper
+_PartialTraversalRecord = tuple[int, bytes, int]
 
 # start of constants
 READ_MODE = "r"
@@ -182,6 +187,16 @@ def _initialize_partial_cursors(
     return cursors, heap
 
 
+def _merge_term_postings(
+    partial_records: list[_PartialTraversalRecord]
+) -> tuple[Posting, ...]:
+    """
+    Helper that decodes and merges posting lists for one term across partial
+    indexes. Lists are merged by document ID independently of the order in
+    which they were supplied.
+    """
+
+
 def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
         postings_path: Path) -> int:
     """
@@ -229,22 +244,39 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
         initialize_final_database(final_connection)
 
         # establishing cursors for each connection
-        
-        # writing postings information
-        
-        # processing terms in lexicographic order
-        
-                # collecting all occurrences of the term across the partial DBs
+        cursors, heap = _initialize_partial_cursors(partial_connections)
                 
-                # advancing cursors that read
-            
-            # merging and encoding the combined posting list
-            
-            # recording the location of the posting list
+        # writing postings information
+        term_count = 0
+        with postings_path.open(WRITE_BYTES_MODE) as postings_file:
+            # reserving header space
+            postings_file.write(
+                encode_header(POSTINGS_MAGIC, POSTINGS_FORMAT_VERSION, 0)
+            )
+            # (0 is the placeholder record count until it is determined here)
         
-        # establishing the completed header
-    
-    # committing and returning
+            # processing terms in lexicographic order
+            while heap:
+                current_term = heap[0][0]
+                partial_records: _PartialTraversalRecord = []
+                # (not all of the PartialRecord alias data; has cursor index)
+                
+                # collecting all occurrences of the term across the partial DBs
+                while heap and heap[0][0] == current_term:
+                    _, cursor_index, df, data = heapq.heappop(heap)
+                    partial_records.append((df, data, cursor_index))
+                    
+                    # advancing cursors that read a record in
+                    _advance_partial_cursor(cursors, heap, cursor_index)
+                
+                # merging and encoding the combined posting list
+                merged_postings = _merge_term_postings(partial_records)
+                
+                # recording the location of the posting list
+            
+            # establishing the completed header
+        
+        # committing and returning
     
     # handling SQL exceptions
     except Exception:
