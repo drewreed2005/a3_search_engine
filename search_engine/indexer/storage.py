@@ -14,6 +14,8 @@ from search_engine.indexer.document import Document
 from search_engine.indexer.posting_codec import encode_postings
 from search_engine.indexer.storage_schema import (
     get_connection,
+    get_sorted_term_postings_cursor,
+    initialize_final_database,
     initialize_partial_database,
     insert_postings,
     validate_postings_format_version,
@@ -141,6 +143,22 @@ def _validate_paths(partial_paths: list[Path], final_database_path: Path,
         raise ValueError("Final database and postings paths must differ.")
 
 
+def _initialize_partial_cursors(
+    connections: list[sqlite3.Connection]
+) -> tuple[list[sqlite3.Cursor], list[PartialRecord]]:
+    """
+    Helper that initializes one sorted term cursor per partial database,
+    returning first a list of those cursors and then the initalized merge heap.
+    """
+    cursors: list[sqlite3.Cursor] = []
+    heap: list[PartialRecord] = []
+    
+    for connection in connections:
+        # getting the sorted term access cursor
+        cursor = get_sorted_term_postings_cursor(connection)
+        cursors.append(cursor)
+
+
 def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
         postings_path: Path) -> int:
     """
@@ -184,6 +202,8 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
             partial_connections.append(connection)
 
         # creating the final index database
+        final_connection = get_connection(final_database_path)
+        initialize_final_database(final_connection)
 
         # establishing cursors for each connection
         

@@ -95,6 +95,13 @@ POSTINGS_FORMAT_VERSION_SELECTION_SCRIPT = \
     WHERE key = 'postings_format_version'
     """
 
+SORTED_TERM_POSTINGS_SELECTION_SCRIPT = \
+    """
+    SELECT term, df, data
+    FROM postings
+    ORDER BY term
+    """
+
 
 def get_connection(path: Path) -> sqlite3.Connection:
     """
@@ -217,6 +224,21 @@ def validate_postings_format_version(connection: sqlite3.Connection) -> None:
     ).fetchone()
     if row is None or int(row[0]) != POSTINGS_FORMAT_VERSION:
         raise ValueError("Unsupported or missing postings format version.")
+
+
+def get_sorted_term_postings_cursor(connection: sqlite3.Connection) -> sqlite3.Cursor:
+    """
+    Returns a cursor used to read lexicographically-ordered term entries in
+    the postings database.
+
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for cursor
+            creation
+
+    Returns:
+        sqlite3.Cursor: the lexicographic-order term cursor
+    """
+    return connection.execute(SORTED_TERM_POSTINGS_SELECTION_SCRIPT)
 
 
 def insert_postings(connection: sqlite3.Connection, term: str, df: int,
