@@ -8,18 +8,12 @@ from pathlib import Path
 from typing import BinaryIO
 
 from search_engine.indexer.pipeline import (
-    DOCUMENTS_FILE_NAME,
-    LEXICON_FILE_NAME,
+    INDEX_DATABASE_FILE_NAME,
     POSTINGS_FILE_NAME,
 )
-from search_engine.search.metadata import load_document_urls
 from search_engine.search.query import process_query
 from search_engine.search.ranking import RankedDocument, rank_documents
-from search_engine.search.retrieval import (
-    Lexicon,
-    load_lexicon,
-    retrieve_documents,
-)
+from search_engine.search.retrieval import IndexReader, retrieve_documents_boolean
 
 SearchResults = list[tuple[RankedDocument, str]]
 
@@ -34,8 +28,7 @@ INDEX_DIRECTORY_ARG = "--index-dir"
 RESULTS_LIMIT_ARG = "--results"
 
 
-def search_once(query: str, lexicon: Lexicon, postings_file: BinaryIO,
-        document_urls: dict[int, str], document_count: int, 
+def search_once(query: str, index_reader: IndexReader,
         result_limit: int) -> SearchResults:
     """
     Processes one query and returns as many of the highest-ranked matching
@@ -43,10 +36,7 @@ def search_once(query: str, lexicon: Lexicon, postings_file: BinaryIO,
 
     Args:
         query (str): the user's unnormalized search query
-        lexicon (Lexicon): loaded term-to-postings metadata
-        postings_file (BinaryIO): open postings file in binary mode
-        document_urls (dict[int, str]): mapping of document IDs to their URLs
-        document_count (int): total number of indexed documents
+        index_reader (IndexReader): open reader for persistent search index
         result_limit (int): maximum number of results to return
 
     Returns:
@@ -61,34 +51,34 @@ def search_once(query: str, lexicon: Lexicon, postings_file: BinaryIO,
     if not query_terms:
         return []
     
-    matches = retrieve_documents(query_terms, lexicon, postings_file)
+    matches = retrieve_documents_boolean(query_terms, index_reader)
     ranked_documents = rank_documents(
-        matches, query_terms, lexicon, document_count
+        matches, query_terms, index_reader.lexicon, len(index_reader.documents)
     )
     
-    seen_urls: set[str] = set()
-    unique_results: SearchResults = []
+    # no need for "seen URLs" now that we perform deduplication
+    results: SearchResults = []
     
     # restricting the number of output documents by the result limit
     for ranked_document in ranked_documents:
         doc_id = ranked_document.doc_id
-        # basic check for result ID validity (must have a URL)
-        if doc_id not in document_urls:
+        
+        # basic check that a valid entry was found
+        metadata = index_reader.documents.get(doc_id)
+        if metadata is None:
             raise ValueError(
                 f"Document ID {doc_id} was found in the index "
-                "but not in the document metadata"
+                "but not in the document metadata."
             )
         
         # verifying that this is a unique URL
-        url = document_urls[doc_id]
-        if url not in seen_urls:
-            seen_urls.add(url)
-            unique_results.append((ranked_document, url))
+        url, _ = metadata
+        results.append((ranked_document, url))
         
-        if len(unique_results) >= result_limit:
+        if len(results) >= result_limit:
             break
     
-    return unique_results
+    return results
 
 
 def display_results(results: SearchResults) -> None:
@@ -119,9 +109,8 @@ def run_search(index_directory: Path, result_limit: int) -> None:
     Raises:
         ValueError: if needed metadata cannot be accessed for some reason
     """
-    lexicon_path = index_directory / LEXICON_FILE_NAME
+    database_path = index_directory / INDEX_DATABASE_FILE_NAME
     postings_path = index_directory / POSTINGS_FILE_NAME
-    metadata_path = index_directory / DOCUMENTS_FILE_NAME
     
     lexicon = load_lexicon(lexicon_path)
     document_urls = load_document_urls(metadata_path)
