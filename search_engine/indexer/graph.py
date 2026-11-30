@@ -11,6 +11,7 @@ from urllib.parse import urljoin
 
 from search_engine.indexer.binary import (
     GRAPH_MAGIC,
+    HEADER_SIZE,
     decode_header,
     decode_varint,
     encode_header,
@@ -32,6 +33,7 @@ GRAPH_TEMP_SUFFIX = ".tmp"
 GRAPH_READ_BUFFER_SIZE = 1
 
 EXCLUSIVE_BINARY_MODE = "xb"
+READ_BINARY_MODE = "xb"
 
 FIRST_SOURCE_DOC_ID = 0
 
@@ -323,3 +325,46 @@ def write_graph(connection: sqlite3.Connection, output_path: Path,
         cursor.close()
 
     return edges_written
+
+
+def _read_varint(file: BinaryIO) -> int:
+    """
+    Reads and decodes one unsigned varint from the given binary IO data.
+
+    Args:
+        file (BinaryIO): the file to read from at the target position
+
+    Returns:
+        int: the varint value
+    """
+    
+
+
+def read_graph(graph_path: Path) -> dict[int, tuple[int, ...]]:
+    """
+    Loads and validates a serialized directed graph.
+    
+    Args:
+        graph_path (Path): path to the serialized directed graph
+
+    Returns:
+        dict[int, tuple[int, ...]]: document IDs mapped to sorted target IDs
+    """
+    # storage for adjacency data
+    adjacency: dict[int, tuple[int, ...]] = {}
+
+    with graph_path.open(READ_BINARY_MODE) as graph_file:
+        # reading the header
+        header = graph_file.read(HEADER_SIZE)
+        document_count = decode_header(
+            header,
+            GRAPH_MAGIC,
+            GRAPH_FORMAT_VERSION
+        )
+
+        previous_doc_id = 0
+        for expected_doc_id in range(document_count):
+            # reading document delta data from the graph file
+            document_delta = _read_varint(graph_file)
+
+    return adjacency
