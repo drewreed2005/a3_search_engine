@@ -86,7 +86,9 @@ class DocumentAdmissionTracker:
         
         # preparing to compare to existing data
         normalized_url = normalize_url(document.url)
-        content_hash = sha256(document.content.encode(CONTENT_HASH_ENCODING))
+        content_hash = sha256(
+            document.content.encode(CONTENT_HASH_ENCODING)
+        ).digest()
         # (content is hashed to loosely check for essential differences in content)
         
         # looking for a matching document
