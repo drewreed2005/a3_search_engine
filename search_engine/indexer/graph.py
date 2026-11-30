@@ -2,9 +2,11 @@
 graph.py - resolves document hyperlinks and constructs the directed link graph
 '''
 
+import os
 import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import urljoin
 
 from search_engine.indexer.binary import (
@@ -30,6 +32,8 @@ GRAPH_TEMP_SUFFIX = ".tmp"
 GRAPH_READ_BUFFER_SIZE = 1
 
 EXCLUSIVE_BINARY_MODE = "xb"
+
+FIRST_SOURCE_DOC_ID = 0
 
 
 def resolve_base_url(source_url: str, base_href: str | None) -> str | None:
@@ -199,6 +203,28 @@ def _validate_graph_target_id(source_doc_id: int, target_doc_id: int,
         )
 
 
+def _write_target_data(graph_file: BinaryIO, targets: list[int]) -> int:
+    """
+    Helper that writes the target ID info (as deltas when appropriate) to the
+    open graph file. Returns the final target ID.
+    """
+    # first target is absolute; later ones are deltas
+    # (same as for document IDs previously)
+    previous_target_id = 0
+
+    for target_index, target_doc_id in enumerate(targets):
+        target_delta = (
+            target_doc_id
+            if target_index == 0
+            else target_doc_id - previous_target_id
+        )
+
+        graph_file.write(encode_varint(target_delta))
+        previous_target_id = target_doc_id
+    
+    return previous_target_id
+
+
 def write_graph(connection: sqlite3.Connection, output_path: Path,
         document_count: int) -> int:
     """
@@ -240,7 +266,7 @@ def write_graph(connection: sqlite3.Connection, output_path: Path,
             previous_doc_id = 0
             for source_doc_id in range(document_count):
                 # collecting this document's sorted outgoing targets
-                targets = []
+                targets: list[int] = []
                 previous_target_id = -1
                 
                 while next_edge is not None:
@@ -259,6 +285,32 @@ def write_graph(connection: sqlite3.Connection, output_path: Path,
                     edges_written += 1
                     
                     next_edge = cursor.fetchone()
+                
+                # first document ID is stored absolutely; subsequent are deltas
+                # (mirroring previous binary serialization implementations)
+                document_delta = (
+                    source_doc_id
+                    if source_doc_id == FIRST_SOURCE_DOC_ID
+                    else source_doc_id - previous_doc_id
+                )
+                
+                # writing the encoded information
+                graph_file.write(encode_varint(document_delta))
+                graph_file.write(encode_varint(len(targets)))
+                
+                # writing the encoded target information
+                previous_target_id = _write_target_data(graph_file, targets)
+
+                previous_doc_id = source_doc_id
+            
+            if next_edge is not None:
+                raise ValueError(
+                    "Graph conains an edge with an invalid source ID: "
+                    f"{next_edge[0]}"
+                )
+        
+        # publishing the completed file only after success
+        os.replace(temporary_path, output_path)
     
     except Exception:
         # deleting the temporary file
