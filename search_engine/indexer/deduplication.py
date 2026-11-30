@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 from search_engine.models import DocumentMetadata
 
+URLToData = dict[str, tuple[int, bytes]]
+
 
 @dataclass(frozen = True)
 class DocumentAdmission:
@@ -17,7 +19,7 @@ class DocumentAdmission:
     assigned doc_id value.
     """
     
-    metadata: DocumentMetadata | None
+    doc_id: int | None
     duplicate_of_doc_id: int | None
     content_conflict: bool
     
@@ -30,7 +32,7 @@ class DocumentAdmission:
         Returns:
             bool: true if the document was admitted; false otherwise
         """
-        return self.metadata is not None
+        return self.doc_id is not None
 
 
 class DocumentAdmissiontracker:
@@ -40,3 +42,12 @@ class DocumentAdmissiontracker:
     content recorded as conflicts. Only URL strings, final document IDs, and
     some digested content within a fixed size are retained.
     """
+    
+    def __init__(self):
+        self._seen_urls: URLToData = {}
+        
+        # data collected to review results after construction
+        self._source_documents_seen = 0
+        self._documents_admitted = 0
+        self._duplicates_rejected = 0
+        self._conflicting_duplicates = 0
