@@ -5,8 +5,8 @@ builder.py - builds in-memory inverted index from webpage documents
 from collections import Counter
 
 from search_engine.indexer.document import Document
-from search_engine.indexer.parser import parse_html
-from search_engine.indexer.tokenizer import count_terms
+from search_engine.indexer.parser import parse_html, parse_structured_html
+from search_engine.indexer.tokenizer import count_terms, tokenize_document
 from search_engine.models import Posting, PostingOccurrence
 
 # (creating type aliases for readability)
@@ -36,6 +36,37 @@ def build_document_postings(document: Document,
         DocumentPostings: the document's term-to-posting mapping
         int: the document's total token count
     """
+    
+    # basic validation of the given document ID
+    if doc_id < 0:
+        raise ValueError(f"Document ID must be nonnegative (was {doc_id}).")
+    
+    parsed_content = parse_structured_html(document.content)
+    
+    # accumulating occurrences per-term while preserving their document order
+    occurrences_by_term: dict[str, list[PostingOccurrence]] = {}
+    token_count = 0
+    
+    for token in tokenize_document(parsed_content):
+        occurrences_by_term.setdefault(token.term, []).append(
+            PostingOccurrence(
+                position = token.position,
+                fields = token.fields
+            )
+        )
+        token_count += 1
+    
+    # each term occurs in the document exactly once as a Posting,
+    # regardless of how many individual occurrences the posting contains
+    document_postings = {
+        term: Posting(
+            doc_id = doc_id,
+            occurrences = tuple[occurrences]
+        )
+        for term, occurrences in occurrences_by_term.items()
+    }
+    
+    return document_postings, token_count
 
 
 def _get_invalid_frequency_term(term_frequencies: Counter,
