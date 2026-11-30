@@ -60,7 +60,7 @@ class IndexReader:
             self._validate_postings_file_info()
             
         except Exception:
-            # close postings file
+            self.close()
             raise
     
     @staticmethod
@@ -98,3 +98,19 @@ class IndexReader:
             raise ValueError(
                 "Postings header term count does not match the SQlite lexicon."
             )
+    
+    def read_term_postings(self, term: str) -> tuple[Posting, ...]:
+        """
+        Reads and decodes one term's postings from the binary postings file.
+
+        Args:
+            term (str): the normalized, stemmed term whose data is to be read
+
+        Returns:
+            tuple[Posting, ...]: a tuple containing all of this term's postings
+        """
+    
+    def close(self) -> None:
+        if self.postings_file is not None:
+            self.postings_file.close()
+            self.postings_file = None
