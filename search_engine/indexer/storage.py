@@ -10,6 +10,11 @@ from typing import Any, TextIO
 
 from search_engine.indexer.builder import InvertedIndex, Posting
 from search_engine.indexer.document import Document
+from search_engine.indexer.posting_codec import encode_postings
+from search_engine.indexer.storage_schema import (
+    initialize_partial_database,
+    insert_posting,
+)
 
 # start of constants
 READ_MODE = "r"

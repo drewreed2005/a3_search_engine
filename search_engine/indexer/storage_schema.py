@@ -73,6 +73,11 @@ PARTIAL_INDEX_DATABASE_CREATE_SCRIPT = \
     """
 
 METADATA_INSERTION_SCRIPT = "INSERT INTO metadata (key, value) VALUES (?, ?)"
+POSTINGS_INSERTION_SCRIPT = \
+    """
+    INSERT INTO postings (term, df, data)
+    VALUES (?, ?, ?)
+    """
 
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
 DOCUMENT_SELECTION_SCRIPT = "SELECT doc_id, url, token_count FROM documents"
@@ -161,3 +166,20 @@ def validate_schema_version(connection: sqlite3.Connection) -> None:
     row = connection.execute(SCHEMA_VERSION_SELECTION_SCRIPT).fetchone()
     if row is None or int(row[0]) != SCHEMA_VERSION:
         raise ValueError("Unsupported or missing index schema version.")
+
+
+def insert_posting(connection: sqlite3.Connection, term: str, df: int,
+        postings_data: bytes) -> None:
+    """
+    Queries a partial index database to perform an insertion of specified
+    postings data, with arguments protected from direct SQL insertion.
+    
+    Args:
+        term (str): the term associated with the postings
+        df (int): the term's document frequency
+        postings_data (bytes): encoded postings data
+    """
+    connection.execute(
+        POSTINGS_INSERTION_SCRIPT,
+        (term, df, postings_data)
+    )
