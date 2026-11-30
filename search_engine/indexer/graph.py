@@ -33,3 +33,29 @@ def resolve_base_url(source_url: str, base_href: str | None) -> str | None:
     except (TypeError, ValueError):
         # log?
         return None
+
+
+def resolve_link_url(base_url: str | None, href: str) -> str | None:
+    """
+    Resolves an anchor reference with its base URL. Only absolute HTTP(S)
+    destinations are allowed; the returned URL uses the same normalization
+    rules as the indexed document URLs for consistency.
+
+    Args:
+        base_url (str | None): the document's base URL, or None if it does not
+            exist
+        href (str): the anchor reference to be resolved
+
+    Returns:
+        str | None: normalized destination URL, or None if invalid
+    """
+    # simple base case
+    if base_url is None:
+        return None
+    
+    # normalizing and handling any invalid formatting gracefully
+    try:
+        return normalize_url(urljoin(base_url, href.strip()))
+    except (TypeError, ValueError):
+        # log?
+        return None
