@@ -14,6 +14,11 @@ from search_engine.indexer.storage import (
     write_document_metadata_record,
     write_partial_index,
 )
+from search_engine.indexer.storage_schema import (
+    get_connection,
+    initialize_document_staging_database,
+    insert_document_metadata,
+)
 
 # defining the default number of documents processed per partial index
 DEFAULT_DOCUMENTS_PER_PARTIAL = 10000
@@ -160,8 +165,51 @@ def build_index(data_directory: Path, index_directory: Path,
     indexing_succeeded = False
     
     try:
-        pass
-    
+        # setting up the staging connection/database
+        staging_connection = get_connection(staging_path)
+        initialize_document_staging_database(staging_connection)
+        
+        # iterating each document
+        for document in iter_documents(data_directory):
+            # determining if this document should be admitted to the index
+            admission = admission_tracker.admit(document)
+            if not admission.admitted:
+                continue
+            # assigning and validating sequential final document id
+            doc_id = admission.doc_id
+            if doc_id is None:
+                raise RuntimeError("Admitted document has no final document ID.")
+            
+            # getting data and inserting metadata
+            token_count = add_document_to_index(document, doc_id, inverted_index)
+            insert_document_metadata(staging_connection, doc_id, document.url, token_count)
+            documents_indexed += 1
+            documents_since_flush += 1
+            
+            # logging if necessary
+            if should_log and documents_indexed % 1000 == 0:
+                print(f"{documents_indexed:,} documents indexed.")
+            
+            # checking if flushing (and logging) is necessary
+            if documents_since_flush >= documents_per_partial:
+                if should_log:
+                    print(
+                        "Flushing partial index containing "
+                        f"{documents_since_flush:,} documents..."
+                    )
+                
+                # performing the flush
+                partial_path = get_partial_index_path(
+                    partial_directory, len(partial_paths)
+                )
+                write_partial_index(inverted_index, partial_path)
+                partial_paths.append(partial_path)
+                inverted_index.clear()
+                documents_since_flush = 0
+                
+                if should_log:
+                    print(f"Partial indexes written: {len(partial_paths):,}")
+
     except Exception:
         # making sure not to leave an incomplete final index that looks usable
         for output_path in (final_database_path, postings_path):

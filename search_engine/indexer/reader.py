@@ -138,12 +138,12 @@ def _validate_json_format(json_data: Any, file_path: Path) -> None:
             raise TypeError(f"Non-string data from field \"{field}\" in {file_path}")
 
 
-def read_document(doc_id: int, file_path: Path) -> Document:
+def read_document(source_id: int, file_path: Path) -> Document:
     """
     Reads a JSON file and constructs a Document instance from its data.
 
     Args:
-        doc_id (int): sequentially-assigned document ID number
+        source_id (int): sequentially-assigned document source ID number
         file_path (Path): path to the JSON file
 
     Returns:
@@ -170,7 +170,7 @@ def read_document(doc_id: int, file_path: Path) -> Document:
     
     # document contains defragmented (normalized) URL
     return Document(
-        source_id = doc_id,
+        source_id = source_id,
         url = normalize_url(url),
         content = data[CONTENT_FIELD],
         encoding = data[ENCODING_FIELD],
@@ -198,6 +198,6 @@ def iter_documents(data_dir: Path) -> Iterator[Document]:
     document_paths = discover_documents(data_dir)
     
     # allowing enumeration define unique document IDs
-    for doc_id, file_path in enumerate(document_paths):
-        yield read_document(doc_id, file_path)
+    for source_id, file_path in enumerate(document_paths):
+        yield read_document(source_id, file_path)
     # (implemented as an iterator to ease memory use)
