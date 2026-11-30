@@ -11,7 +11,6 @@ from search_engine.indexer.deduplication import DocumentAdmissionTracker
 from search_engine.indexer.reader import iter_documents
 from search_engine.indexer.storage import (
     merge_partial_indexes,
-    write_document_metadata_record,
     write_partial_index,
 )
 from search_engine.indexer.storage_schema import (
@@ -137,11 +136,17 @@ def _flush(inverted_index: InvertedIndex, partial_directory: Path,
 
 
 def _copy_metadata_to_final(staging_connection: sqlite3.Connection,
-        final_database_path: Path) -> None:
+        final_database_path: Path) -> int:
     """
     Helper that performs the document metadata copying query once the full
-    final database exists.
+    final database exists. Returns the number of documents copied.
     """
+    # creating a connection for the final database
+    with get_connection(final_database_path) as final_connection:
+        # using default batch size for copying
+        return copy_document_metadata(
+            staging_connection, final_connection
+        )
 
 
 def build_index(data_directory: Path, index_directory: Path,
@@ -248,7 +253,18 @@ def build_index(data_directory: Path, index_directory: Path,
             raise RuntimeError(
                 "Document staging database was not initialized."
             )
-        _copy_metadata_to_final(staging_connection, final_database_path)
+        if _copy_metadata_to_final(
+            staging_connection, final_database_path
+        ) != documents_indexed:
+            raise RuntimeError(
+                "Document metadata count does not match "
+                "the number of admitted documents."
+            )
+        
+        # indicating success; we're done
+        indexing_succeeded = True
+        
+        # potentially logging results
 
     except Exception:
         # making sure not to leave an incomplete final index that looks usable
