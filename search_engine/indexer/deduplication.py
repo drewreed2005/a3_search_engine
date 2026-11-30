@@ -42,7 +42,7 @@ class DocumentAdmission:
 
 
 @dataclass(frozen = True)
-class DeduplicationStatistics:
+class DocumentAdmissionStatistics:
     """
     A summary of source document admission decisions.
     """
@@ -136,7 +136,7 @@ class DocumentAdmissionTracker:
         return existing[0] if existing is not None else None
     
     @property
-    def statistics(self) -> DeduplicationStatistics:
+    def statistics(self) -> DocumentAdmissionStatistics:
         """
         Tracker property that represents an immutable snapshot of document URL
         admission statistics.
@@ -145,7 +145,7 @@ class DocumentAdmissionTracker:
             DeduplicationStatistics: the statistics associated with the
                 deduplication process
         """
-        return DeduplicationStatistics(
+        return DocumentAdmissionStatistics(
             source_documents_seen = self._source_documents_seen,
             documents_admitted = self._documents_admitted,
             duplicates_rejected = self._duplicates_rejected,

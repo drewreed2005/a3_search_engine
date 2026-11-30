@@ -7,7 +7,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from search_engine.indexer.builder import InvertedIndex, add_document_to_index
-from search_engine.indexer.deduplication import DocumentAdmissionTracker
+from search_engine.indexer.deduplication import (
+    DocumentAdmissionStatistics,
+    DocumentAdmissionTracker,
+)
 from search_engine.indexer.reader import iter_documents
 from search_engine.indexer.storage import (
     merge_partial_indexes,
@@ -149,6 +152,25 @@ def _copy_metadata_to_final(staging_connection: sqlite3.Connection,
         )
 
 
+def _log_admission_statistics(statistics: DocumentAdmissionStatistics) -> None:
+    """
+    Helper that handles logging the deduplication admission statistics, only
+    called when the user has indicated that the process should be logged.
+    """
+    print(
+        f"Source documents processed: "
+        f"{statistics.source_documents_seen:,}"
+    )
+    print(
+        f"Duplicate URLs rejected: "
+        f"{statistics.duplicates_rejected:,}"
+    )
+    print(
+        f"Conflicting duplicates: "
+        f"{statistics.conflicting_duplicates:,}"
+    )
+
+
 def build_index(data_directory: Path, index_directory: Path,
         documents_per_partial: int = DEFAULT_DOCUMENTS_PER_PARTIAL,
         should_log: bool = False) -> IndexingSummary:
@@ -169,8 +191,8 @@ def build_index(data_directory: Path, index_directory: Path,
             throughout the indexing process; defaults to false
 
     Returns:
-        dict[str, int]: indexing statistics summary containing indexed document
-        count, partial index count, and unique term count
+        IndexingSummary: indexing statistics summary containing indexed
+            document count, partial index count, and unique term count
     """
     # basic validation of arguments
     _validate_documents_per_partial(documents_per_partial)
@@ -242,6 +264,7 @@ def build_index(data_directory: Path, index_directory: Path,
         # merging partial indexes
         if should_log:
             print("Merging partial indexes...")
+        # documenting the number of unique terms for statistics
         unique_terms = merge_partial_indexes(
             partial_paths,
             final_database_path,
@@ -265,6 +288,15 @@ def build_index(data_directory: Path, index_directory: Path,
         indexing_succeeded = True
         
         # potentially logging results
+        if should_log:
+            print("Indexing complete.")
+            _log_admission_statistics(admission_tracker.statistics)
+        
+        return IndexingSummary(
+            documents_indexed = documents_indexed,
+            partial_indexes = len(partial_paths),
+            unique_terms = unique_terms
+        )
 
     except Exception:
         # making sure not to leave an incomplete final index that looks usable
