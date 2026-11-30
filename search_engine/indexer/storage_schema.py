@@ -95,6 +95,12 @@ DOCUMENT_METADATA_STAGING_CREATE_SCRIPT = \
         href TEXT NOT NULL,
         PRIMARY KEY (source_doc_id, link_order)
     ) WITHOUT ROWID;
+    
+    CREATE TABLE link_edges (
+        source_doc_id INTEGER NOT NULL,
+        target_doc_id INTEGER NOT NULL,
+        PRIMARY KEY (source_doc_id, target_doc_id)
+    ) WITHOUT ROWID;
     """
 
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
@@ -123,10 +129,13 @@ ORDERED_LINK_REFERENCE_SELECTION_SCRIPT = \
     """
     SELECT
         sources.source_doc_id,
+        documents.url,
         sources.base_href,
         references_table.link_order,
         references_table.href
     FROM link_sources AS sources
+    JOIN documents
+        ON documents.doc_id = sources.source_doc_id
     LEFT JOIN link_references AS references_table
         ON sources.source_doc_id = references_table.source_doc_id
     ORDER BY sources.source_doc_id, references_table.link_order
@@ -157,6 +166,11 @@ LINK_REFERENCE_INSERTION_SCRIPT = \
     """
     INSERT INTO link_references (source_doc_id, link_order, href)
     VALUES (?, ?, ?)
+    """
+LINK_EDGE_INSERTION_SCRIPT = \
+    """
+    INSERT OR IGNORE INTO link_edges (source_doc_id, target_doc_id)
+    VALUES (?, ?)
     """
 
 
