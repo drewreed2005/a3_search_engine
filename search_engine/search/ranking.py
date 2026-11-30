@@ -67,6 +67,11 @@ def _calculate_log_tf(term_frequency: int) -> float:
     Returns:
         float: logarithmically weighted term frequency
     """
+    # basic invariant check
+    if term_frequency <= 0:
+        raise ValueError("Term frequency must be positive.")
+    
+    return 1.0 + ln(term_frequency)
 
 
 def _calculate_idf(document_count: int, document_frequency: int) -> float:
@@ -144,6 +149,24 @@ def _build_query_vector(
     }
 
 
+def _score_document_vector_space(postings_by_term: dict[str, Posting],
+        query_weights: dict[str, float], document_norm: float) -> float:
+    """
+    Calculates cosine similarity between a query and one document. Document
+    term weights use logarithmic TF without IDF (lnc); query weights are
+    already normalized using logarithmic TF and IDF (ltc).
+
+    Args:
+        postings_by_term (dict[str, Posting]): query-term postings for the
+            document
+        query_weights (dict[str, float]): normalized query vector
+        document_norm (float): computed L2 norm of the complete document vector
+
+    Returns:
+        float: cosine similarity between the query and document vectors
+    """
+
+
 def rank_documents_vector_space(matches: DocumentMatches,
         query_terms: list[str], lexicon: Lexicon, document_count: int,
         document_norms: DocumentVectorNorms) -> list[RankedDocument]:
@@ -170,6 +193,22 @@ def rank_documents_vector_space(matches: DocumentMatches,
         return []
     
     query_weights = _build_query_vector(query_terms, lexicon, document_count)
+    
+    ranked_documents: list[RankedDocument] = []
+    for doc_id, postings_by_term in matches.items():
+        # trying to get norm data
+        try:
+            document_norm = document_norms[doc_id]
+        except KeyError:
+            raise KeyError(
+                f"Missing document vector norm for document with ID {doc_id}."
+            )
+        
+        score = _score_document_vector_space(
+            postings_by_term,
+            query_weights,
+            document_norm
+        )
 
 
 # legacy
