@@ -13,6 +13,7 @@ from search_engine.indexer.document import Document
 JSON_FILE_PATTERN = "*.json"
 
 EMPTY = ""
+COLON = ":"
 
 READ_MODE = "r"
 # i heard from someone after Assignment 2 that "utf-8-sig" is more reliable encoding
@@ -23,6 +24,12 @@ URL_FIELD = "url"
 CONTENT_FIELD = "content"
 ENCODING_FIELD = "encoding"
 REQUIRED_DATA_FIELDS = (URL_FIELD, CONTENT_FIELD, ENCODING_FIELD)
+
+HTTP_SCHEME = "http"
+HTTPS_SCHEME = "https"
+HTTP_DEFAULT_PORT = 80
+HTTPS_DEFAULT_PORT = 443
+VALID_SCHEMES = (HTTP_SCHEME, HTTPS_SCHEME)
 
 
 def discover_documents(data_dir: Path) -> list[Path]:
@@ -54,19 +61,53 @@ def discover_documents(data_dir: Path) -> list[Path]:
 
 def normalize_url(url: str) -> str:
     """
-    Defragments the given webpage URL to normalize all index URLs.
+    Normalizes an absolute HTTP(S) URL to resolve document identity, setting
+    scheme and hostname to lowercase, removing default ports/fragments, and
+    converting empty paths to '/'. All other potentially unique identifying
+    information is preserved.
 
     Args:
         url (str): original webpage URL beign normalized
 
     Returns:
-        str: defragmented version of the given URL
+        str: normalized version of the given URL
     """
     
-    # recombining the split URL
+    # type validation
+    if not isinstance(url, str) or not url:
+        raise ValueError("Document URL must be a nonempty string.")
+    
+    # getting each piece of the url to normalize with
+    try:
+        parts = urlsplit(url)
+        scheme = parts.scheme.lower()
+        hostname = parts.hostname
+        port = parts.port
+    except ValueError as error:
+        raise ValueError(f"Invalid document URL: {url}") from error
+    
+    if scheme not in VALID_SCHEMES or hostname is None:
+        raise ValueError(f"Expected an absolute HTTP(S) URL: {url}")
+    
+    # setting the hostname to lowercase after confirming it is not None
+    hostname = hostname.lower()
+    # preserving IPv6 address brackets in constructing network location
+    # (there was some issue with this in Assignment 2, so I want to avoid that)
+    if COLON in hostname:
+        hostname = f"[{hostname}]"
+    
+    # removing only the default port
+    if port is not None and not (
+        (scheme == HTTP_SCHEME and port == HTTP_DEFAULT_PORT)
+        or (scheme == HTTPS_SCHEME and port == HTTPS_DEFAULT_PORT)
+    ):
+        hostname = f"{hostname}:{port}"
+    
+    # an empty path is always represented as "/"
+    path = parts.path or "/"
+    
     return urlunsplit(
-        # splitting the URL into its components so that the fragment can be removed
-        urlsplit(url)._replace(fragment = EMPTY)
+        (scheme, hostname, path, parts.query, EMPTY) # no fragment
     )
 
 
