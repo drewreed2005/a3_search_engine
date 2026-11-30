@@ -131,3 +131,20 @@ class DocumentAdmissionTracker:
         normalized_url = normalize_url(url)
         existing = self._seen_urls.get(normalized_url)
         return existing[0] if existing is not None else None
+    
+    @property
+    def statistics(self) -> DeduplicationStatistics:
+        """
+        Tracker property that represents an immutable snapshot of document URL
+        admission statistics.
+
+        Returns:
+            DeduplicationStatistics: the statistics associated with the
+                deduplication process
+        """
+        return DeduplicationStatistics(
+            source_documents_seen = self._source_documents_seen,
+            documents_admitted = self._documents_admitted,
+            duplicates_rejected = self._duplicates_rejected,
+            conflicting_duplicates = self._conflicting_duplicates
+        )
