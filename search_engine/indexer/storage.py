@@ -12,7 +12,7 @@ from typing import Any, TextIO
 from search_engine.indexer.binary import POSTINGS_MAGIC, encode_header
 from search_engine.indexer.builder import InvertedIndex, Posting
 from search_engine.indexer.document import Document
-from search_engine.indexer.posting_codec import encode_postings
+from search_engine.indexer.posting_codec import decode_postings, encode_postings
 from search_engine.indexer.storage_schema import (
     POSTINGS_FORMAT_VERSION,
     get_connection,
@@ -195,6 +195,32 @@ def _merge_term_postings(
     indexes. Lists are merged by document ID independently of the order in
     which they were supplied.
     """
+    # decoding the data for each of the partial records
+    decoded_lists = [
+        decode_postings(data, df)
+        for df, data, _ in partial_records
+    ]
+    
+    # establishing the merge iterator for the heap
+    # sorted by document ID per posting
+    merged_iterator = heapq.merge(
+        *decoded_lists, key = lambda posting: posting.doc_id
+    )
+    
+    # getting postings data with the merge generator
+    merged_postings = []
+    previous_doc_id = -1    # used for validation
+    for posting in merged_iterator:
+        if posting.doc_id <= previous_doc_id:
+            raise ValueError(
+                f"Duplicate or unordered document ID {posting.doc_id} "
+                "while merging partial indexes."
+            )
+        
+        merged_postings.append(posting)
+        previous_doc_id = posting.doc_id
+    
+    return tuple(merged_postings)
 
 
 def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
