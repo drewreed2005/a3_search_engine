@@ -3,9 +3,12 @@ builder.py - builds in-memory inverted index from webpage documents
 '''
 
 from search_engine.indexer.document import Document
-from search_engine.indexer.parser import parse_structured_html
+from search_engine.indexer.parser import (
+    StructuredParsedContent,
+    parse_structured_html,
+)
 from search_engine.indexer.tokenizer import tokenize_document
-from search_engine.models import Posting, PostingOccurrence
+from search_engine.models import ExtractedLinks, Posting, PostingOccurrence
 
 # (creating type aliases for readability)
 
@@ -16,6 +19,68 @@ from search_engine.models import Posting, PostingOccurrence
 InvertedIndex = dict[str, list[Posting]]
 # postings associated with a single document
 DocumentPostings = dict[str, Posting]
+
+
+def _get_document_postings(doc_id: int,
+        parsed_content: StructuredParsedContent) -> DocumentPostings:
+    """
+    Helper that tokenizes and loops through the parsed content to extract
+    posting data. Returns the document postings and the term count.
+    """
+    occurrences_by_term: dict[str, list[PostingOccurrence]] = {}
+    token_count = 0
+    
+    for token in tokenize_document(parsed_content):
+        occurrences_by_term.setdefault(token.term, []).append(
+            PostingOccurrence(
+                position = token.position,
+                fields = token.fields
+            )
+        )
+        token_count += 1
+    
+    # each term occurs in the document exactly once as a Posting,
+    # regardless of how many individual occurrences the posting contains
+    document_postings = {
+        term: Posting(
+            doc_id = doc_id,
+            occurrences = tuple(occurrences)
+        )
+        for term, occurrences in occurrences_by_term.items()
+    }
+    
+    return document_postings, token_count
+
+
+def build_document_artifacts(document: Document,
+        doc_id: int) -> tuple[DocumentPostings, int, ExtractedLinks]:
+    """
+    Parses and tokenizes a document, grouping term occurrences into postings.
+    Supplied doc_id is the final admitted document ID, not the traversal ID.
+    Returned token count includes every token occurrence, including repeated
+    terms.
+    
+    Extracted hyperlink references are also returned.
+
+    Args:
+        document (Document): the source webpage to process
+        doc_id (int): the final document ID assigned by URL admission tracker
+
+    Returns:
+        DocumentPostings: the document's term-to-posting mapping
+        int: the document's total token count
+        ExtractedLinks: links extracted from the document
+    """
+    # basic validation of the given document ID
+    if doc_id < 0:
+        raise ValueError(f"Document ID must be nonnegative (was {doc_id}).")
+    
+    parsed_content = parse_structured_html(document.content)
+    
+    document_postings, token_count = _get_document_postings(
+        doc_id, parsed_content
+    )
+    return document_postings, token_count, parsed_content.links
 
 
 def build_document_postings(document: Document,
@@ -41,28 +106,11 @@ def build_document_postings(document: Document,
     
     parsed_content = parse_structured_html(document.content)
     
-    # accumulating occurrences per-term while preserving their document order
-    occurrences_by_term: dict[str, list[PostingOccurrence]] = {}
-    token_count = 0
-    
-    for token in tokenize_document(parsed_content):
-        occurrences_by_term.setdefault(token.term, []).append(
-            PostingOccurrence(
-                position = token.position,
-                fields = token.fields
-            )
-        )
-        token_count += 1
-    
     # each term occurs in the document exactly once as a Posting,
     # regardless of how many individual occurrences the posting contains
-    document_postings = {
-        term: Posting(
-            doc_id = doc_id,
-            occurrences = tuple(occurrences)
-        )
-        for term, occurrences in occurrences_by_term.items()
-    }
+    document_postings, token_count = _get_document_postings(
+        doc_id, parsed_content
+    )
     
     return document_postings, token_count
 
