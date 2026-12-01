@@ -343,7 +343,7 @@ def _score_document_term_incidence(postings_by_term: Mapping[str, Posting],
 
 def rank_documents_term_incidence(
     matches: DocumentMatches,
-    query_terms: list[str],
+    query_terms: Sequence[str],
     lexicon: Lexicon,
     document_count: int,
     field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS,
@@ -460,6 +460,50 @@ def calculate_proximity_weight(query_terms: Sequence[str],
         return 0.0
 
     return 1.0 / (1.0 + minimum_excess_gap)
+
+
+
+def rank_documents_term_incidence_with_proximity(
+    matches: DocumentMatches,
+    query_terms: Sequence[str],
+    lexicon: Mapping[str, tuple],
+    document_count: int,
+    field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS,
+) -> list[RankedDocument]:
+    """
+    Ranks documents using field-weighted term incidence and proximity scoring.
+    The existing term-incidence score is multiplied by (1 + phi), where phi
+    rewards ordered, closely spaced query-term occurrences.
+    """
+    query_terms = tuple(query_terms)
+    # wrapping this existing ranking scheme
+    base_rankings = rank_documents_term_incidence(
+        matches, query_terms, lexicon, document_count, field_weights,
+    )
+
+    ranked_documents: list[RankedDocument] = []
+    for result in base_rankings:
+        # getting proximity weighting with postings data
+        postings_by_term = matches[result.doc_id]
+        proximity_weight = calculate_proximity_weight(
+            query_terms,
+            postings_by_term,
+        )
+
+        # adjusting scores with proximity weighting
+        adjusted_score = result.score * (1.0 + proximity_weight)
+        ranked_documents.append(
+            RankedDocument(
+                doc_id=result.doc_id,
+                score=adjusted_score,
+            )
+        )
+
+    # returning in sorted order of calculated scores
+    return sorted(
+        ranked_documents,
+        key=lambda result: (-result.score, result.doc_id),
+    )
 
 
 # -------
