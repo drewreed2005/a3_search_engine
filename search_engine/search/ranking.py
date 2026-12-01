@@ -29,6 +29,7 @@ ranking.py - functions for calculating TF-IDF scores and ordering results
 #       (allowing quantity of term occurrence in the original query to matter)
 
 
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -397,17 +398,68 @@ def calculate_proximity_weight(query_terms: Sequence[str],
     receive smaller and smaller weights.)
     
     Args:
-        query_terms (Sequence[str]): _description_
-        postings_by_term (Mapping[str, Posting]): _description_
-
-    Raises:
-        ValueError: _description_
-        ValueError: _description_
+        query_terms (Sequence[str]): the query terms in order
+        postings_by_term (Mapping[str, Posting]): document postings data
 
     Returns:
-        float: _description_
+        float: the proximity weight calculated for the document
     """
+    # no meaningful phrase/proximity scoring can occur for a one-word query
+    if len(query_terms) < 2:
+        return 0.0
+    
+    # retrieving sorted occurrence positions for each term
+    # (repeated query terms intentionally reuse the same position list;
+    #  using bisect_right later on means each match uses later occurrences)
+    positions_by_term: list[list[int]] = []
+    for term in query_terms:
+        # getting all position data from postings
+        posting = postings_by_term.get(term)
+        if posting is None:
+            return 0.0
+        positions_by_term.append(
+            [occurrence.position for occurrence in posting.occurrences]
+        )
+    
+    minimum_excess_gap: int | None = None
+    expected_distance = len(query_terms) - 1
 
+    # trying each occurrence of the first query term as a possible phrase start
+    for start_position in positions_by_term[0]:
+        previous_position = start_position
+
+        # greedily choosing the earliest valid occurrence of each next term
+        # (minimizes the ending position for the current starting occurrence)
+        for term_positions in positions_by_term[1:]:
+            next_index = bisect_right(
+                term_positions,
+                previous_position,
+            )
+            # breaking if the next position is out of range
+            if next_index >= len(term_positions):
+                break
+            previous_position = term_positions[next_index]
+        
+        else:
+            # calculating the gap for scoring
+            actual_distance = previous_position - start_position
+            excess_gap = actual_distance - expected_distance
+
+            # best consecutive score is 1.0
+            if excess_gap == 0:
+                return 1.0
+
+            if (
+                minimum_excess_gap is None
+                or excess_gap < minimum_excess_gap
+            ):
+                minimum_excess_gap = excess_gap
+
+    # if it never changed, there is no weighting to use
+    if minimum_excess_gap is None:
+        return 0.0
+
+    return 1.0 / (1.0 + minimum_excess_gap)
 
 
 # -------
@@ -464,7 +516,6 @@ def _score_document(postings_by_term: dict[str, Posting],
     """
     
     score = 0.0
-    
     for term, posting in postings_by_term.items():
         # query term frequency allows repeated terms to add weight as described
         query_tf = query_frequencies[term]
