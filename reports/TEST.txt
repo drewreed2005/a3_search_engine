@@ -1,0 +1,207 @@
+--- CHOSEN QUERIES ---
+
+The following 20 queries were used for testing my search engine implementation:
+
+1	    test
+2	    computer
+3	    system
+4	    data
+5	    information
+6	    research
+7	    software
+8	    computer science
+9	    information retrieval
+10	    machine learning algorithms
+11	    cristina lopes
+12	    machine learning
+13	    acm
+14	    master of software engineering
+15	    computer vision
+16	    database systems
+17	    uci computer science
+18	    sqlite
+19	    pagerank
+20	    non389azzzzskjexistent
+
+
+The rationale for each was slightly different.
+
+"test," "computer," "system," "data," "information," "research," and "software" are all
+broad single terms used frequently throughout the corpus, meaning definitions of what
+makes for good results are very broad and there is a lot of potential for slow retrieval.
+
+"computer science," "information retrieval", and "machine learning algorithms" are
+similarly technical, but are multi-term and thus more complex, and have higher potential
+to lead to clearly visible ideal outputs.
+
+"cristina lopes," "machine learning", "acm" and "master of software engineering" are all
+obviously examples of required queries to use with the system, so they are valuable to
+test.
+
+"computer vision," "database systems," and "uci computer science" are multiple terms that
+have some value in their positions relative to each other. The difference between
+"computer," "vision," and "computer vision" results, for example, should ideally be
+noticeable, since they refer to separate concepts.
+
+"sqlite" and "pagerank" were two terms I found were at least moderately (very in the case
+of "sqlite") rare to find in the lexicon, but specific and meaningful. If results were
+still not targeted and overly broad for these terms, it would reflect poorly on the
+outcomes.
+
+"non389azzzzskjexistent" is self-descriptively the nonsense term used to confirm that
+useless garbage prompts will yield no result.
+
+While I did consider a number of other ways to go about testing queries, such as a number
+more nonsense/niche queries or more queries with a larger number of terms, but the narrow
+results led to little variance between searches, and they were satisfactory enough as-is
+that it didn't feel necessary to scrutinize. One may also argue that the use of so many
+technical computer science terms is a detriment to the quality of the tested queries, but
+I argue that, since these are relatively common terms that receive attention in a huge
+number of documents, these relevant queries do some of the best work at indicating the
+health of the retrieval/ranking system.
+
+
+--- QUERIES THAT PERFORMED WELL ---
+
+Several queries had quite reasonable, relevant results from the beginning. In fact, many
+did even during the Milestone 2 ranked-Boolean retrieval model before the recent model,
+but the current model shows the most success overall.
+
+"research" and "software" were broad single-term searches, and yet their results were
+generally consistent with their respective subjects. ("software" outputs a broad paper
+on software productivity while "research" shows the UCI faculty page, which describes
+research among staff very heavily.) "information retrieval" returned a strong cluster
+of pages focused on the topic, as did "machine learning" and the similar query "machine
+learning algorithms." (The latter even emphasized relevant UCI courses, publications and
+research information for ML, which I was impressed by.) "master of software engineering"
+showed the UCI SE masters program page as the first result, which is likely the best
+result seen.
+
+"computer vision" and "database systems" yielded relevant results. Deeper verification
+confirmed that the provided pages even tended to include those terms in sequence, which
+was the primary goal of including these queries for testing: it is clear that proximity
+weighting did play a role in the successful results of these queries. "sqlite" was also
+successful despite its small candidate set, with a very relevant first result.
+
+"non389azzzzskjexistent" behaved as expected, returning no results because the term was
+completely absent from the indexed vocabulary.
+
+In summary, these 10 queries performed well even early on.
+6	    research
+7	    software
+9	    information retrieval
+10	    machine learning algorithms
+12	    machine learning
+14	    master of software engineering
+15	    computer vision
+16	    database systems
+18	    sqlite
+20	    non389azzzzskjexistent
+
+
+--- QUERIES THAT PERFORMED IMPERFECTLY ---
+
+"test," "computer," "system," "data," and "information" were much more difficult to
+evaluate and rank effectively. Their frequency throuhgout the corpus resulted in huge
+candidate sets, and their broad meanings made it hard to disinguish between relevant
+documents and only incidental matches.
+
+"computer science" was similarly challenging despite being more specific: many results
+contained both terms, but there was a larger range of content among the results. Some
+were bibliographies, others were general faculty pages, and in general, results would
+sometimes lean only indirectly into the subject at first.
+
+"uci computer science" was arguably the most challenging. Its candidate set was the
+largest among all queries, and its results are frequently dominated by historical news
+pages rather than most directly relevant UCI CS resources. It also consistently exceeded
+the search time target, which remains a concern of performance.
+
+"cristina lopes" was another initially weak result, despite being one of the first
+queries with tested throughout the process. The intended faculty profile result is in
+the candidate set, but it didn't consistently appear at the top of results. Parameter
+experiments (adjusting alpha and beta) were able to somewhat improve its position,
+but it turns out that the sheer number of references in other competing documents still
+impedes its appearance.
+
+"acm" was also included as a required query and provided a useful ambiguous term test.
+Its results weren't as clearly targeted as specific searches, making it difficult to tell
+exactly which ones were strong results and which were incidental.
+
+"pagerank" demonstrated both the value and limitations of the ranking system. Its results
+consistently included relevant PageRank-related coursework and projects, which was good
+to see. However, a number of the URL variants of the same wiki page took up the results
+list. Relevant pages still did appear toward the top, so it's more of a question of
+interpretation to say if the lack of variety is a problem.
+
+In summary, these were used to help guide improvement:
+1	    test
+2	    computer
+3	    system
+4	    data
+5	    information
+8	    computer science
+11	    cristina lopes
+13	    acm
+17	    uci computer science
+19	    pagerank
+
+
+--- IMPROVEMENTS ---
+
+The extra credit/additional ranking functionality was intended to address these kinds of
+difficult cases without harming queries that already performed well. TF-IDF and cosine
+similarity provided measures of text relevance that went beond raw term frequency, which
+helped eliminate some amount of the issues with super dense, term-populated results
+taking precedent over more obvious relevant terms. Term-incidence scoring provided
+additional query relevance information. In particular, proximity/positional scoring,
+which was already a huge benefit to the already-successful sequenced-term queries, had
+this effect of emphasizing the order and details of the given query.
+
+Eventually implementing PageRank did, slightly to my surprise, result in changes to
+document appearance. Broad queries that weren't as performant (see those listed above,
+like "computer") benefitted from having some level of increased security that the main
+results, while necesssarily vague, were somewhat authoritative and may be relied upon
+in reference to the subject.
+
+As alluded to above, the less favorable results were used in experimentation with changes
+to alpha and beta values in ranking. Despite only moderately changing weighting with each
+experiment, there were quite noticeable changes in results visible in the experiments.
+
+Experiment D (alpha = 0.8 and beta = 0.7) and E (alpha = 0.7 and beta = 0.7) were in the
+running to potentialy be the choice after all experiments, mainly because of their
+results for "machine learning" and "pagerank": results were well-targeted, but still
+well-varied such as for "pagerank," which was the primary goal for its results as
+described. However, these did not establish consistent improvement across the whole test
+set, and "uci computer science" results were unfavorable under experiment E's parameters.
+
+Experiment B (alpha = 0.8 and beta = 0.5) ended up being the final choice, as it offered
+the strongest overall balance in results. It was able to bring the Cristina Lopes faculty
+page up to the main results without sacrificing the overall relevance of more general
+results. Since a number of queries already yielded relatively satisfactory results, it
+was good to tune for targeted improvements not seen at the baseline parameters without
+sacrificing the previous ideal results. Its effect on single-word query page relevance,
+which was a core goal for those first five questionable queries, was overall positive:
+visibly relevant pages/headers/titles appeared early overall.
+
+
+--- REMAINING LIMITATIONS ---
+
+Some limitations went beyond ranking and were difficult to fully address without sweeping
+or extra-credit-based implementations that would have been unreasonable to strive for as
+a one-person team and with encroaching time limitations. "pagerank" query results, while
+arguably acceptable, are still questionable because of the lack of variety. One could
+speculate if some form of anti-duplicate or similar site filtration implementation would
+benefit the results, and unfortunately, there was not time to check if that would have
+been ideal. (That being said, the decision to not implement strong similarity detection
+measures, such as SimHash, despite having done so for Assignment 2, was primarily that
+tested queries very, very rarely had issues with "similar" sites flooding results. This
+may be a quirk of the corpus that was different with the web crawler assignment.)
+
+Large candidate sets remain a performance challenge for some broad searches, especially
+multi-term searches including terms extremely common and coincidental throughout the
+corpus. The most realistic way to have gone about handling these issues would be some
+kind of heuristic elimiation of overly-common query terms, which was originally a goal
+but fell out of scope with time limitations. One could also go about implementing
+alternative ranking structures that prioritize more limited top-K document results,
+but this also fell out of scope. For the main use cases, the performance of the search
+engine remains solid, especially given its Python implementation.

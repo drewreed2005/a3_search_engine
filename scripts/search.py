@@ -62,7 +62,9 @@ def _search_once_with_candidate_count(query: str, index_reader: IndexReader,
         index_reader.lexicon,
         len(index_reader.documents),
         index_reader.document_norms,
-        index_reader.page_ranks
+        index_reader.page_ranks,
+        alpha = 0.8,
+        beta = 0.5
     )
     
     # no need for "seen URLs" now that we perform deduplication
