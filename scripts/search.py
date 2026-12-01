@@ -5,6 +5,7 @@ scripts/search.py - user-facing console search interface
 import sys
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
+from time import perf_counter
 
 from search_engine.indexer.pipeline import (
     INDEX_DATABASE_FILE_NAME,
@@ -31,11 +32,12 @@ INDEX_DIRECTORY_ARG = "--index-dir"
 RESULTS_LIMIT_ARG = "--results"
 
 
-def search_once(query: str, index_reader: IndexReader,
-        result_limit: int) -> SearchResults:
+def _search_once_with_candidate_count(query: str, index_reader: IndexReader,
+        result_limit: int) -> tuple[SearchResults, int]:
     """
     Processes one query and returns as many of the highest-ranked matching
     documents in order as allowed by the results limit and existing data.
+    Returns candidate count found with it.
 
     Args:
         query (str): the user's unnormalized search query
@@ -43,11 +45,8 @@ def search_once(query: str, index_reader: IndexReader,
         result_limit (int): maximum number of results to return
 
     Returns:
-        list[tuple[RankedDocument, str]]: ranked documents paired with their
-            corresponding URLs
-    
-    Raises:
-        ValueError: if a retrieved document's ID does not have metadata
+        SearchResults: as many ranked search results as indicated by limit
+        int: the number of document candidates found in the search
     """
     query_terms = process_query(query)
     # basic check for empty/unrecognizeable/invalid query
@@ -55,6 +54,8 @@ def search_once(query: str, index_reader: IndexReader,
         return []
     
     matches = retrieve_documents_ranked(query_terms, index_reader)
+    candidate_count = len(matches)
+    
     ranked_documents = rank_documents_combined(
         matches,
         query_terms,
@@ -86,10 +87,30 @@ def search_once(query: str, index_reader: IndexReader,
         if len(results) >= result_limit:
             break
     
+    return results, candidate_count
+
+
+def search_once(query: str, index_reader: IndexReader,
+        result_limit: int) -> SearchResults:
+    """
+    Processes one query and returns its highest-ranked matching documents.
+
+    Args:
+        query (str): the user's unnormalized search query
+        index_reader (IndexReader): open reader for persistent search index
+        result_limit (int): maximum number of results to return
+
+    Returns:
+        SearchResults: as many ranked search results as indicated by limit
+    """
+    results, _ = _search_once_with_candidate_count(
+        query, index_reader, result_limit
+    )
     return results
 
 
-def display_results(results: SearchResults) -> None:
+def display_results(query: str, results: SearchResults,
+        candidate_count: int, elapsed_ms: float) -> None:
     """
     Handles printing the ranked search results to the console.
 
