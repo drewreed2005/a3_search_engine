@@ -566,8 +566,57 @@ def _score_document_components(postings_by_term: Mapping[str, Posting],
     return term_incidence_score, cosine_score
 
 
-# COMBINED RANKER USES MOST EFFECTIVE VALUES HERE
+def _validate_combined_configurations(alpha: float, beta: float,
+        document_count: int) -> None:
+    """
+    Basic validation of combined concerns.
+    """
+    if document_count <= 0:
+            raise ValueError("Document count must be positive.")
+    if not isfinite(alpha) or not 0.0 <= alpha <= 1.0:
+        raise ValueError("alpha must be between 0.0 and 1.0.")
+    if not isfinite(beta) or not 0.0 <= beta <= 1.0:
+        raise ValueError("beta must be between 0.0 and 1.0.")
 
+
+# COMBINED RANKER USES MOST EFFECTIVE VALUES HERE
+def rank_documents_combined(
+    matches: DocumentMatches,
+    query_terms: Sequence[str],
+    lexicon: Lexicon,
+    document_count: int,
+    document_norms: DocumentVectorNorms,
+    page_ranks: Mapping[int, float],
+    alpha: float = 0.7,
+    beta: float = 0.5,
+    field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS,
+) -> list[RankedDocument]:
+    """
+    Ranks candidate documents using term incidence, cosine similarity, phrase/
+    proximity weighting, and PageRank.
+
+    Alpha balances textual relevance against PageRank. Beta balances term
+    incidence against cosine similarity. Intermediate document scores are
+    retained as tuples. RankedDocument objects are created only for the final
+    results.
+    """
+    # validating configuration
+    _validate_combined_configurations(alpha, beta, document_count)
+    validate_field_weights(field_weights)
+
+    query_terms = tuple(query_terms)
+    if not matches or not query_terms:
+        return []
+
+    # preparing query information once rather than once per document
+    query_frequencies = Counter(query_terms)
+    query_weights = _build_query_vector(
+        list(query_terms),
+        lexicon,
+        document_count,
+    )
+
+    
 
 # -------
 
