@@ -38,6 +38,7 @@ from math import log as ln
 from search_engine.field_weighting import (
     DEFAULT_FIELD_WEIGHTS,
     calculate_field_weighted_tf,
+    validate_field_weights,
 )
 from search_engine.indexer.storage_schema import Lexicon
 from search_engine.models import DocumentField, Posting
@@ -337,6 +338,53 @@ def _score_document_term_incidence(postings_by_term: Mapping[str, Posting],
     return score
 # for each term:
 # (1 + ln(tf)) * ln(N / df) * qtf * (1 + P)
+
+
+def rank_documents_term_incidence(
+    matches: DocumentMatches,
+    query_terms: list[str],
+    lexicon: Lexicon,
+    document_count: int,
+    field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS,
+) -> list[RankedDocument]:
+    """
+    Ranks candidate documents using field-weighted TF-IDF term incidence.
+    """
+    # basic validation
+    if document_count <= 0:
+        raise ValueError("Document count must be positive.")
+    validate_field_weights(field_weights)
+
+    # simple base case to handle
+    if not matches or not query_terms:
+        return []
+
+    # considering query frequencies for weighting
+    query_frequencies = Counter(query_terms)
+    
+    # preparing output
+    ranked_documents: list[RankedDocument] = []
+    for doc_id, postings_by_term in matches.items():
+        # scoring according to all provided factors (see helper)
+        score = _score_document_term_incidence(
+            postings_by_term,
+            query_frequencies,
+            lexicon,
+            document_count,
+            field_weights,
+        )
+        
+        # appending the scored document to the final output
+        ranked_documents.append(
+            RankedDocument(doc_id=doc_id, score=score)
+        )
+
+    # returning documents sorted by score
+    return sorted(
+        ranked_documents,
+        key=lambda document: (-document.score, document.doc_id),
+    )
+
 
 
 # -------
