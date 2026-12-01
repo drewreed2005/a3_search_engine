@@ -11,8 +11,11 @@ from search_engine.indexer.pipeline import (
     POSTINGS_FILE_NAME,
 )
 from search_engine.search.query import process_query
-from search_engine.search.ranking import RankedDocument, rank_documents
-from search_engine.search.retrieval import IndexReader, retrieve_documents_boolean
+from search_engine.search.ranking import (
+    RankedDocument,
+    rank_documents_vector_space,
+)
+from search_engine.search.retrieval import IndexReader, retrieve_documents_ranked
 
 SearchResults = list[tuple[RankedDocument, str]]
 
@@ -50,9 +53,13 @@ def search_once(query: str, index_reader: IndexReader,
     if not query_terms:
         return []
     
-    matches = retrieve_documents_boolean(query_terms, index_reader)
-    ranked_documents = rank_documents(
-        matches, query_terms, index_reader.lexicon, len(index_reader.documents)
+    matches = retrieve_documents_ranked(query_terms, index_reader)
+    ranked_documents = rank_documents_vector_space(
+        matches,
+        query_terms,
+        index_reader.lexicon,
+        len(index_reader.documents),
+        index_reader.document_norms
     )
     
     # no need for "seen URLs" now that we perform deduplication

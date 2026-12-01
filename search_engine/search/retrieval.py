@@ -14,6 +14,7 @@ from search_engine.indexer.storage_schema import (
     DocumentLookup,
     Lexicon,
     get_connection,
+    load_runtime_document_norms,
     load_runtime_lexicon,
     validate_postings_format_version,
     validate_schema_version,
@@ -50,6 +51,7 @@ class IndexReader:
             validate_postings_format_version(connection)
             self.lexicon: Lexicon = load_runtime_lexicon(connection)
             self.documents: DocumentLookup = load_document_metadata(connection)
+            self.document_norms = load_runtime_document_norms(connection)
         finally:
             connection.close()
         
