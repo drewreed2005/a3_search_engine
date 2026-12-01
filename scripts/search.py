@@ -109,14 +109,18 @@ def search_once(query: str, index_reader: IndexReader,
     return results
 
 
-def display_results(query: str, results: SearchResults,
-        candidate_count: int, elapsed_ms: float) -> None:
+def display_results(results: SearchResults, candidate_count: int,
+        elapsed_ms: float) -> None:
     """
     Handles printing the ranked search results to the console.
 
     Args:
         results (SearchResults): the search results to be displayed
     """
+    print(f"Candidates retrieved: {candidate_count:,}")
+    print(f"Results displayed: {len(results):,}")
+    print(f"Search time: {elapsed_ms:.2f} ms")
+    
     if not results:
         print("Your query contains only common words.")
         print("Try adding more specific search terms.")
@@ -173,7 +177,14 @@ def run_search(index_directory: Path, result_limit: int) -> None:
                 break
             
             # performing the actual search
-            display_results(search_once(query, index_reader, result_limit))
+            # testing how long it takes
+            start_time = perf_counter()
+            results, candidate_count = _search_once_with_candidate_count(
+                query, index_reader, result_limit
+            )
+            elapsed_ms = (perf_counter() - start_time) * 1000
+            
+            display_results(results, candidate_count, elapsed_ms)
 
 
 def parse_arguments() -> Namespace:
