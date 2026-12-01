@@ -23,6 +23,7 @@ from search_engine.indexer.pagerank import calculate_pagerank, write_pagerank
 from search_engine.indexer.reader import iter_documents
 from search_engine.indexer.storage import (
     merge_partial_indexes,
+    write_document_norms,
     write_partial_index,
 )
 from search_engine.indexer.storage_schema import (
@@ -249,6 +250,8 @@ def build_index(data_directory: Path, index_directory: Path,
     staging_connection: sqlite3.Connection | None = None
     # flag used to make sure the state does not become invalid
     indexing_succeeded = False
+    # preparing to accumulate norms
+    document_norm_squares: dict[int, float] = {}
     
     try:
         # setting up the staging connection/database
@@ -312,6 +315,7 @@ def build_index(data_directory: Path, index_directory: Path,
             partial_paths,
             final_database_path,
             postings_path,
+            norm_squares = document_norm_squares
         )
         
         # copying document metadata now that the final database exists
@@ -326,6 +330,9 @@ def build_index(data_directory: Path, index_directory: Path,
                 "Document metadata count does not match "
                 "the number of admitted documents."
             )
+        
+        # writing document norms data to the final database
+        write_document_norms(final_database_path, document_norm_squares)
         
         # resolving the link edges
         edges_inserted = resolve_staged_link_edges(

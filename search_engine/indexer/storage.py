@@ -363,6 +363,15 @@ def write_document_norms(final_database_path: Path,
         document_norms.append((doc_id, sqrt(squared_length)))
 
     # writing norms to the final database
-    with get_connection(final_database_path) as connection:
+    connection = get_connection(final_database_path)
+    try:
         insert_document_norms(connection, document_norms)
         insert_missing_document_norms(connection)
+        connection.commit()
+    except Exception:
+        # rolling back in case of an issue
+        connection.rollback()
+        raise
+    finally:
+        # this does force explicit closing rather than context manager entry
+        connection.close()
