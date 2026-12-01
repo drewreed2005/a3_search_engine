@@ -500,6 +500,75 @@ def rank_documents_term_incidence_with_proximity(
     )
 
 
+# THIS IS THE COMBINED SCORING MODEL TO BE USED
+# PREVIOUS IMPLEMENTATION HAS BEEN INEFFICIENT AND PRIORITIZED CLEAR OUTPUT DOCUMENTS
+# THIS ONE COMBINES ALL SCORING NUMERICALLY
+
+
+def _score_document_components(postings_by_term: Mapping[str, Posting],
+    query_frequencies: Mapping[str, int], query_weights: Mapping[str, float],
+    idf_weights: Mapping[str, float], document_norm: float,
+    field_weights: Mapping[DocumentField, float]) -> tuple[float, float]:
+    """
+    Calculates term-incidence and cosine scores in one postings traversal.
+    Field-weighted TF is calculated once per posting and reused by both scoring
+    models.
+
+    Returns:
+        tuple[float, float]: term-incidence score and cosine score.
+    """
+    # simple validation
+    if not isfinite(document_norm) or document_norm <= 0.0:
+        raise ValueError(
+            "Document vector norm must be finite and positive "
+            f"(was {document_norm})."
+        )
+
+    # preparing accumulated scores
+    term_incidence_score = 0.0
+    vector_dot_product = 0.0
+
+    for term, posting in postings_by_term.items():
+        idf = idf_weights.get(term)
+        
+        # terms absent from the query lexicon or with zero IDF
+        # cannot contribute to either score
+        if idf is None or idf == 0.0:
+            continue
+
+        query_frequency = query_frequencies[term]
+        query_weight = query_weights.get(term, 0.0)
+
+        # calculating this only once for both scoring components
+        weighted_tf = calculate_field_weighted_tf(
+            posting,
+            field_weights,
+        )
+
+        # field-weighted term incidence
+        # (qtf * (1 + ln(tf)) * IDF * (weighted_tf / tf))
+        term_incidence_score += (
+            query_frequency
+            * _calculate_log_tf(posting.tf)
+            * idf
+            * (weighted_tf / posting.tf)
+        )
+
+        # cosine dot product:
+        # (normalized query weight * logarithmic document TF)
+        if query_weight != 0.0:
+            document_weight = _calculate_log_tf(weighted_tf)
+            vector_dot_product += query_weight * document_weight
+
+    cosine_score = vector_dot_product / document_norm
+
+    # returning both scores for use in final calculations
+    return term_incidence_score, cosine_score
+
+
+# COMBINED RANKER USES MOST EFFECTIVE VALUES HERE
+
+
 # -------
 
 
