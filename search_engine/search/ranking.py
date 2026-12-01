@@ -286,6 +286,24 @@ def rank_documents_vector_space(
     )
 
 
+def _calculate_field_boost(posting: Posting,
+        field_weights: Mapping[DocumentField, float]) -> float:
+    """
+    Calculates the average field boost for a term in one document. Each
+    occurrence contributes its highest-priority applicable field weight.
+    Outputs an average multiplier relative to ordinary TF.
+    """
+    weighted_tf = calculate_field_weighted_tf(
+        posting,
+        field_weights,
+    )
+    return weighted_tf / posting.tf - 1.0
+
+
+
+# -------
+
+
 # legacy
 
 def _count_important_occurrences(posting: Posting) -> int:
