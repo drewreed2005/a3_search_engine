@@ -18,6 +18,7 @@ storage_schema.py - defines SQLite schemas used by the indexer
 # the data that was formerly represented as JSON will still be represented
 # similarly here, and will be held in memory for direct access
 
+import math
 import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
@@ -127,6 +128,12 @@ ORDERED_TERM_POSTINGS_SELECTION_SCRIPT = \
     SELECT term, df, data
     FROM postings
     ORDER BY term
+    """
+ORDERED_DOCUMENT_NORMS_SELECTION_SCRIPT = \
+    """
+    SELECT doc_id, norm
+    FROM document_norms
+    ORDER BY doc_id
     """
 ORDERED_DOCUMENT_METADATA_SELECTION_SCRIPT = \
     """
@@ -309,8 +316,37 @@ def load_runtime_documents(connection: sqlite3.Connection) -> DocumentLookup:
         doc_id: (url, token_count)
         for doc_id, url, token_count in connection.execute(
             DOCUMENT_SELECTION_SCRIPT
-    )
-}
+        )
+    }
+
+
+def load_runtime_document_norms(connection: sqlite3.Connection) -> DocumentVectorNorms:
+    """
+    Loads persisted document vector norms, keyed by document ID.
+    
+    Args:
+        connection (sqlite3.Connection): SQLite3 connection used for loading
+    """
+    rows = connection.execute(ORDERED_DOCUMENT_NORMS_SELECTION_SCRIPT)
+    
+    document_norms: DocumentVectorNorms = {}
+    
+    # compiling document norms data from the database
+    for doc_id, norm in rows:
+        # validating the data
+        if not isinstance(norm, (int, float)):
+            raise TypeError(
+                f"Invalid vector norm for document {doc_id}."
+            )
+        if not math.isfinite(norm) or norm < 0.0:
+            raise ValueError(
+                f"Invalid vector norm for document {doc_id}."
+            )
+        
+        # adding the valid data
+        document_norms[doc_id] = float(norm)
+
+    return document_norms
 
 
 def validate_schema_version(connection: sqlite3.Connection) -> None:
