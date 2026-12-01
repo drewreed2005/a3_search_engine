@@ -2,34 +2,6 @@
 ranking.py - functions for calculating TF-IDF scores and ordering results
 """
 
-# for TF-IDF ranking, we use the very standard formula that i think was shown
-# in lecture but was at least somewhere at some point:
-#
-#   with the following defined:
-#       IDF(t) = ln(N / df(t))
-#   where
-#       N is the total number of indexed documents
-#       df(t) is the number of documents containing term t
-#
-#   let:
-#       TFIDF(t, d) = TF(t, d) x IDF(t)
-
-# we can also weigh importance in ranking, since we store important term use
-#
-#   as a potential concept for how to do this, let:
-#       TF_weighted(t, d) = TF(t, d) + (b - 1) x important_tf(t, d)
-#   where b is an importance multiplier (which can be modified as seen fit)
-#       (for example, b = 2 means an important text occurence contributes twice
-#        as much as a normal occurrence)
-
-# so for each matching document, the weighted TF-IDF scores of query terms
-# can be summed, as in the following:
-#       Score(d, q) = ∑_t∈q(TF_weighted(t, d) x IDF(t))
-#   where qtf(t) is the number of times the term occurs in the original query
-#       (allowing quantity of term occurrence in the original query to matter)
-
-
-from bisect import bisect_right
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -387,6 +359,29 @@ def rank_documents_term_incidence(
     )
 
 
+def _find_next_position(occurrences: tuple,
+        previous_position: int) -> int | None:
+    """
+    Finds the first occurrence position strictly after a given position. Uses
+    binary search directly on the sorted occurrence tuple.
+    """
+    low = 0
+    high = len(occurrences)
+
+    while low < high:
+        middle = (low + high) // 2
+
+        if occurrences[middle].position <= previous_position:
+            low = middle + 1
+        else:
+            high = middle
+
+    if low == len(occurrences):
+        return None
+
+    return occurrences[low].position
+
+
 def calculate_proximity_weight(query_terms: Sequence[str],
         postings_by_term: Mapping[str, Posting]) -> float:
     """
@@ -408,44 +403,43 @@ def calculate_proximity_weight(query_terms: Sequence[str],
     if len(query_terms) < 2:
         return 0.0
     
-    # retrieving sorted occurrence positions for each term
-    # (repeated query terms intentionally reuse the same position list;
-    #  using bisect_right later on means each match uses later occurrences)
-    positions_by_term: list[list[int]] = []
+    # resolving postings once
+    query_postings: list[Posting] = []
+    
     for term in query_terms:
         # getting all position data from postings
         posting = postings_by_term.get(term)
         if posting is None:
             return 0.0
-        positions_by_term.append(
-            [occurrence.position for occurrence in posting.occurrences]
-        )
+        query_postings.append(posting)
     
     minimum_excess_gap: int | None = None
     expected_distance = len(query_terms) - 1
 
     # trying each occurrence of the first query term as a possible phrase start
-    for start_position in positions_by_term[0]:
+    for first_occurrence in query_postings[0].occurrences:
+        start_position = first_occurrence.position
         previous_position = start_position
 
-        # greedily choosing the earliest valid occurrence of each next term
-        # (minimizes the ending position for the current starting occurrence)
-        for term_positions in positions_by_term[1:]:
-            next_index = bisect_right(
-                term_positions,
+        for posting in query_postings[1:]:
+            # binary searching for next position
+            next_position = _find_next_position(
+                posting.occurrences,
                 previous_position,
             )
-            # breaking if the next position is out of range
-            if next_index >= len(term_positions):
+            if next_position is None:
                 break
-            previous_position = term_positions[next_index]
-        
+            previous_position = next_position
+
         else:
             # calculating the gap for scoring
-            actual_distance = previous_position - start_position
-            excess_gap = actual_distance - expected_distance
+            excess_gap = (
+                previous_position
+                - start_position
+                - expected_distance
+            )
 
-            # best consecutive score is 1.0
+            # max score for maximum proximity
             if excess_gap == 0:
                 return 1.0
 
