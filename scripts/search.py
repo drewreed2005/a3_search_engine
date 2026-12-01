@@ -97,7 +97,8 @@ def display_results(results: SearchResults) -> None:
         results (SearchResults): the search results to be displayed
     """
     if not results:
-        print("No matching documents found.")
+        print("Your query contains only common words.")
+        print("Try adding more specific search terms.")
         return
     
     # numeric rank from enumeration, since search result order is meaningful
