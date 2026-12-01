@@ -8,13 +8,13 @@ from pathlib import Path
 
 from search_engine.indexer.pipeline import (
     INDEX_DATABASE_FILE_NAME,
+    PAGERANK_FILE_NAME,
     POSTINGS_FILE_NAME,
 )
 from search_engine.search.query import process_query
 from search_engine.search.ranking import (
     RankedDocument,
     rank_documents_combined,
-    rank_documents_vector_space,
 )
 from search_engine.search.retrieval import IndexReader, retrieve_documents_ranked
 
@@ -55,12 +55,13 @@ def search_once(query: str, index_reader: IndexReader,
         return []
     
     matches = retrieve_documents_ranked(query_terms, index_reader)
-    ranked_documents = rank_documents_vector_space(
+    ranked_documents = rank_documents_combined(
         matches,
         query_terms,
         index_reader.lexicon,
         len(index_reader.documents),
-        index_reader.document_norms
+        index_reader.document_norms,
+        index_reader.page_ranks
     )
     
     # no need for "seen URLs" now that we perform deduplication
@@ -118,9 +119,11 @@ def run_search(index_directory: Path, result_limit: int) -> None:
     """
     database_path = index_directory / INDEX_DATABASE_FILE_NAME
     postings_path = index_directory / POSTINGS_FILE_NAME
+    pagerank_path = index_directory / PAGERANK_FILE_NAME
     
     # using the open index reader as context manager
-    with IndexReader(database_path, postings_path) as index_reader:
+    with IndexReader(database_path, postings_path,
+            pagerank_path) as index_reader:
         document_count = len(index_reader.documents)
         term_count = len(index_reader.lexicon)
     

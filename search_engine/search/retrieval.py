@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import BinaryIO, Self
 
 from search_engine.indexer.binary import HEADER_SIZE, POSTINGS_MAGIC, decode_header
+from search_engine.indexer.pagerank import read_pagerank
 from search_engine.indexer.posting_codec import decode_postings
 from search_engine.indexer.storage_schema import (
     POSTINGS_FORMAT_VERSION,
@@ -16,6 +17,7 @@ from search_engine.indexer.storage_schema import (
     get_connection,
     load_runtime_document_norms,
     load_runtime_lexicon,
+    validate_pagerank_format_version,
     validate_postings_format_version,
     validate_schema_version,
 )
@@ -39,9 +41,10 @@ class IndexReader:
     on disk, read selectively with byte offset.
     """
     
-    def __init__(self, database_path: Path, postings_path: Path):
+    def __init__(self, database_path: Path, postings_path: Path,
+            pagerank_path: Path):
         # performing basic validation
-        self._validate_paths(database_path, postings_path)
+        self._validate_paths(database_path, postings_path, pagerank_path)
         
         # getting needed information from the database with a connection
         connection = get_connection(database_path)
@@ -49,6 +52,7 @@ class IndexReader:
             # validating before loading all the data
             validate_schema_version(connection)
             validate_postings_format_version(connection)
+            validate_pagerank_format_version(connection)
             self.lexicon: Lexicon = load_runtime_lexicon(connection)
             self.documents: DocumentLookup = load_document_metadata(connection)
             self.document_norms = load_runtime_document_norms(connection)
@@ -67,9 +71,15 @@ class IndexReader:
         except Exception:
             self.close()
             raise
+        
+        # getting PageRank records in their known format
+        scores = read_pagerank(pagerank_path)
+        self._validate_pagerank_scores(scores)
+        self.page_ranks: dict[int, float] = dict(enumerate(scores))
     
     @staticmethod
-    def _validate_paths(database_path: Path, postings_path: Path) -> None:
+    def _validate_paths(database_path: Path, postings_path: Path,
+            pagerank_path: Path) -> None:
         """
         Static helper method that performs basic validation of given index
         file paths.
@@ -79,6 +89,10 @@ class IndexReader:
                 f"Index database not found: {database_path}"
             )
         if not postings_path.is_file():
+            raise FileNotFoundError(
+                f"Postings file not found: {postings_path}"
+            )
+        if not pagerank_path.is_file():
             raise FileNotFoundError(
                 f"Postings file not found: {postings_path}"
             )
@@ -102,6 +116,21 @@ class IndexReader:
         if record_count != len(self.lexicon):
             raise ValueError(
                 "Postings header term count does not match the SQlite lexicon."
+            )
+    
+    def _validate_pagerank_scores(self, scores: list[float]) -> None:
+        if len(scores) != len(self.documents):
+            raise ValueError(
+                "PageRank record count does not match the document metadata count."
+            )
+        
+        # PageRank records are stored in document-ID order
+        # with the record position corresponding to the document ID
+        expected_doc_ids = set(range(len(self.documents)))
+        if self.documents.keys() != expected_doc_ids:
+            raise ValueError(
+                "Document IDs must be contiguous and start at zero "
+                "to load the PageRank records."
             )
     
     def read_term_postings(self, term: str) -> tuple[Posting, ...]:
