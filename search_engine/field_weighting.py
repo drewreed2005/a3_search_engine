@@ -5,7 +5,7 @@ field_weighting.py - field priority and weighted term-frequency calculations
 from collections.abc import Mapping
 from math import isfinite
 
-from search_engine.models import DocumentField
+from search_engine.models import DocumentField, Posting
 
 # establishing base field weights per distinct document field;
 # the one with the highest priority will be the source of value
@@ -48,3 +48,37 @@ def validate_field_weights(
             raise TypeError("Field-weight keys must be DocumentField values.")
         if not isfinite(weight) or weight < MINIMUM_FIELD_WEIGHT:
             raise ValueError(f"Invalid weight for field {field}: {weight}")
+
+
+def calculate_field_weighted_tf(
+    posting: Posting,
+    field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS
+) -> float:
+    """
+    Calculates a term's weighted frequency in one document. Each occurrence
+    contributes only its highest applicable field weight.
+    
+    Args:
+        posting (Posting): the document's posting for one term
+        field_weights (Mapping[DocumentField, float], optional): configured
+            multipliers for document fields; defaults to DEFAULT_FIELD_WEIGHTS
+    
+    Returns:
+        float: the sum of the highest applicable weight per occurrence
+    """
+    validate_field_weights(field_weights)
+    
+    # accumulating weighted occurrences
+    weighted_tf = 0.0
+    
+    for occurrence in posting.occurrences:
+        # finding the maximum of the possible weights
+        applicable_weights = (
+            weight
+            for field, weight in field_weights.items()
+            if occurrence.fields & field
+        )
+        # BODY is guaranteed by validation
+        weighted_tf += max(applicable_weights)
+    
+    return weighted_tf
