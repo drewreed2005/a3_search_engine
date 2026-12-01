@@ -300,6 +300,44 @@ def _calculate_field_boost(posting: Posting,
     return weighted_tf / posting.tf - 1.0
 
 
+def _score_document_term_incidence(postings_by_term: Mapping[str, Posting],
+        query_frequencies: Mapping[str, int], lexicon: Lexicon,
+        document_count: int,
+        field_weights: Mapping[DocumentField, float]) -> float:
+    """
+    Calculates the field-weighted TF-IDF term-incidence score for a document.
+    Uses log-scaled document TF, inverse document frequency, query frequency,
+    and the average field boost for each matching term.
+    """
+    score = 0.0
+
+    # calculating per term
+    for term, posting in postings_by_term.items():
+        # starting with IDF
+        document_frequency = lexicon[term][LEXICON_TERM_DF_INDEX]
+        idf = _calculate_idf(document_count, document_frequency)
+
+        # calculating term frequency weight with field-based boost
+        document_tf_weight = _calculate_log_tf(posting.tf)
+        field_boost = _calculate_field_boost(
+            posting,
+            field_weights,
+        )
+
+        # incorporating query frequency in scoring
+        query_frequency = query_frequencies[term]
+        # can be tuned for the final model
+        score += (
+            query_frequency
+            * document_tf_weight
+            * idf
+            * (1.0 + field_boost)
+        )
+
+    return score
+# for each term:
+# (1 + ln(tf)) * ln(N / df) * qtf * (1 + P)
+
 
 # -------
 
