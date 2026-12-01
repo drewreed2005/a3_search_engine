@@ -1,0 +1,55 @@
+--- QUERIES ---
+
+The following 20 queries were used for testing my search engine implementation:
+
+1	    test
+2	    computer
+3	    system
+4	    data
+5	    information
+6	    research
+7	    software
+8	    computer science
+9	    information retrieval
+10	    machine learning algorithms
+11	    cristina lopes
+12	    machine learning
+13	    acm
+14	    master of software engineering
+15	    computer vision
+16	    database systems
+17	    uci computer science
+18	    sqlite
+19	    pagerank
+20	    non389azzzzskjexistent
+
+
+The rationale for each was slightly different, and there were differing levels of success:
+
+"test," "computer," "system," "data," "information," "research," and "software" are all
+broad single terms used frequently throughout the corpus, meaning definitions of what
+makes for good results are very broad and there is a lot of potential for slow retrieval.
+
+"computer science," "information retrieval", and "machine learning algorithms" are
+similarly technical, but are multi-term and thus more complex, and have higher potential
+to lead to clearly visible ideal outputs.
+
+"cristina lopes," "machine learning", "acm" and "master of software engineering" are all
+obviously examples of required queries to use with the system, so they are valuable to
+test.
+
+"computer vision," "database systems," and "uci computer science" are multiple terms that
+have some value in their positions relative to each other. The difference between
+"computer," "vision," and "computer vision" results, for example, should ideally be
+noticeable, since they refer to separate constructs.
+
+"sqlite" and "pagerank" were two terms I found were at least moderately (very in the case
+of "sqlite") rare to find in the lexicon, but specific and meaningful. If results were
+still not targeted and overly broad for these terms, it would reflect poorly on the
+outcomes.
+
+"non389azzzzskjexistent" is self-descriptively the nonsense term used to confirm that
+useless garbage prompts will yield no result.
+
+
+--- RESULTS ---

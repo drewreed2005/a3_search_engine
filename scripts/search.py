@@ -122,8 +122,9 @@ def display_results(results: SearchResults, candidate_count: int,
     print(f"Search time: {elapsed_ms:.2f} ms")
     
     if not results:
-        print("Your query contains only common words.")
-        print("Try adding more specific search terms.")
+        print("No searchable terms were found in the index.\n"
+            "This may happen because the query contains only stop words or "
+            "because none of its terms appear in the indexed vocabulary.")
         return
     
     # numeric rank from enumeration, since search result order is meaningful
