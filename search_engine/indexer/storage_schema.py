@@ -116,6 +116,12 @@ DOCUMENT_METADATA_STAGING_CREATE_SCRIPT = \
 LEXICON_SELECTION_SCRIPT = "SELECT term, offset, length, df FROM terms"
 DOCUMENT_SELECTION_SCRIPT = "SELECT doc_id, url, token_count FROM documents"
 SCHEMA_VERSION_SELECTION_SCRIPT = "SELECT value FROM metadata WHERE key = 'schema_version'"
+PAGERANK_FORMAT_VERSION_SELECTION_SCRIPT = \
+    """
+    SELECT value
+    FROM metadata
+    WHERE key = 'pagerank_format_version'
+    """
 POSTINGS_FORMAT_VERSION_SELECTION_SCRIPT = \
     """
     SELECT value
@@ -373,6 +379,20 @@ def validate_postings_format_version(connection: sqlite3.Connection) -> None:
     ).fetchone()
     if row is None or int(row[0]) != POSTINGS_FORMAT_VERSION:
         raise ValueError("Unsupported or missing postings format version.")
+
+
+def validate_pagerank_format_version(connection: sqlite3.Connection) -> None:
+    """
+    Rejects databases using an unsupported PageRank format version.
+    
+    Args:
+        connection (sqlite3.Connection): SQLite connection used for validation
+    """
+    row = connection.execute(
+        PAGERANK_FORMAT_VERSION_SELECTION_SCRIPT
+    ).fetchone()
+    if row is None or int(row[0]) != PAGERANK_FORMAT_VERSION:
+        raise ValueError("Unsupported or missing PageRank format version.")
 
 
 def get_ordered_term_postings_cursor(connection: sqlite3.Connection) -> sqlite3.Cursor:

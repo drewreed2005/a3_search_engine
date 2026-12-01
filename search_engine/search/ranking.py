@@ -579,6 +579,13 @@ def _validate_combined_configurations(alpha: float, beta: float,
         raise ValueError("beta must be between 0.0 and 1.0.")
 
 
+def _validate_page_rank(page_rank: float, doc_id: int) -> None:
+    if not isfinite(page_rank) or page_rank < 0.0:
+        raise ValueError(
+            f"Invalid PageRank score for document {doc_id}: {page_rank}"
+        )
+
+
 # COMBINED RANKER USES MOST EFFECTIVE VALUES HERE
 def rank_documents_combined(
     matches: DocumentMatches,
@@ -616,7 +623,117 @@ def rank_documents_combined(
         document_count,
     )
 
-    
+    # calculating IDF weights as part of this combined score
+    idf_weights = {
+        term: _calculate_idf(
+            document_count,
+            lexicon[term][LEXICON_TERM_DF_INDEX],
+        )
+        for term in query_frequencies
+        if term in lexicon
+    }
+
+    # entries store
+    # (doc_id, term-incidence score, cosine score,
+    #  proximity weight, PageRank score)
+    scored_candidates: list[
+        tuple[int, float, float, float, float]
+    ] = []
+    # used for validation during normalization
+    maximum_term_score = 0.0
+    maximum_page_rank = 0.0
+
+    # scoring each candidate without generating intermediate rankings
+    for doc_id, postings_by_term in matches.items():
+        # attempting to get the norm data
+        try:
+            document_norm = document_norms[doc_id]
+        except KeyError:
+            raise KeyError(
+                f"Missing document vector norm for document with ID {doc_id}."
+            ) from None
+        
+        # using the previously defined helper with combined scoring
+        term_score, cosine_score = _score_document_components(
+            postings_by_term,
+            query_frequencies,
+            query_weights,
+            idf_weights,
+            document_norm,
+            field_weights,
+        )
+
+        # calculating proximity weight
+        proximity_weight = calculate_proximity_weight(
+            query_terms,
+            postings_by_term,
+        )
+
+        # retrieving page ranksin theoretical simple format
+        page_rank = page_ranks.get(doc_id, 0.0)
+        _validate_page_rank(page_rank, doc_id)
+
+        maximum_term_score = max(maximum_term_score, term_score)
+        maximum_page_rank = max(maximum_page_rank, page_rank)
+
+        scored_candidates.append(
+            (
+                doc_id,
+                term_score,
+                cosine_score,
+                proximity_weight,
+                page_rank,
+            )
+        )
+
+    # normalizing and combine scores after their maximums are known
+    ranked_documents: list[RankedDocument] = []
+    for (
+        doc_id,
+        term_score,
+        cosine_score,
+        proximity_weight,
+        page_rank,
+    ) in scored_candidates:
+        # normalizing term scores using maximum calculated
+        normalized_term_score = (
+            term_score / maximum_term_score
+            if maximum_term_score > 0.0
+            else 0.0
+        )
+        # normalizing page rank with its maximum
+        normalized_page_rank = (
+            page_rank / maximum_page_rank
+            if maximum_page_rank > 0.0
+            else 0.0
+        )
+        
+        # text score relies on the previous normalized value
+        text_score = (
+            beta * normalized_term_score
+            + (1.0 - beta) * cosine_score
+        )
+        adjusted_text_score = (
+            text_score * (1.0 + proximity_weight)
+        )
+        # finally combining the scores
+        final_score = (
+            alpha * adjusted_text_score
+            + (1.0 - alpha) * normalized_page_rank
+        )
+
+        ranked_documents.append(
+            RankedDocument(
+                doc_id=doc_id,
+                score=final_score,
+            )
+        )
+
+    return sorted(
+        ranked_documents,
+        key=lambda result: (-result.score, result.doc_id),
+    )
+
 
 # -------
 

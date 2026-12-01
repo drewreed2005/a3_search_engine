@@ -13,6 +13,7 @@ from search_engine.indexer.pipeline import (
 from search_engine.search.query import process_query
 from search_engine.search.ranking import (
     RankedDocument,
+    rank_documents_combined,
     rank_documents_vector_space,
 )
 from search_engine.search.retrieval import IndexReader, retrieve_documents_ranked
