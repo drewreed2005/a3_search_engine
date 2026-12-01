@@ -2,7 +2,7 @@
 field_weighting.py - field priority and weighted term-frequency calculations
 '''
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from math import isfinite
 
 from search_engine.models import DocumentField, Posting
@@ -82,3 +82,52 @@ def calculate_field_weighted_tf(
         weighted_tf += max(applicable_weights)
     
     return weighted_tf
+
+
+def build_field_weight_lookup(
+    field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS,
+) -> tuple[float, ...]:
+    """
+    Precomputes the highest applicable field weight for every possible
+    DocumentField bitmask.
+
+    This moves field-priority evaluation out of the per-occurrence scoring
+    loop and replaces it with constant-time array lookups.
+    """
+    validate_field_weights(field_weights)
+
+    # Convert field weights into a direct bit-to-weight mapping.
+    weights_by_bit = {
+        int(field): weight
+        for field, weight in field_weights.items()
+    }
+
+    # One entry for every possible combination of DocumentField flags.
+    bit_count = max(int(field).bit_length() for field in DocumentField)
+    lookup = [0.0] * (1 << bit_count)
+
+    # Each mask inherits its previous mask's best weight, then considers
+    # the one additional flag represented by its least significant bit.
+    for mask in range(1, len(lookup)):
+        lowest_bit = mask & -mask
+        remaining_mask = mask ^ lowest_bit
+
+        lookup[mask] = max(
+            lookup[remaining_mask],
+            weights_by_bit.get(lowest_bit, 0.0),
+        )
+
+    return tuple(lookup)
+
+
+def calculate_field_weighted_tf_from_lookup(
+    posting: Posting,
+    field_weight_lookup: Sequence[float],
+) -> float:
+    """
+    Calculates weighted TF using precomputed field-mask weights.
+    """
+    return sum(
+        field_weight_lookup[int(occurrence.fields)]
+        for occurrence in posting.occurrences
+    )

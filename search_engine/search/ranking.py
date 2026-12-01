@@ -10,8 +10,9 @@ from math import log as ln
 
 from search_engine.field_weighting import (
     DEFAULT_FIELD_WEIGHTS,
+    build_field_weight_lookup,
     calculate_field_weighted_tf,
-    validate_field_weights,
+    calculate_field_weighted_tf_from_lookup,
 )
 from search_engine.indexer.storage_schema import Lexicon
 from search_engine.models import DocumentField, Posting
@@ -160,7 +161,7 @@ def _score_document_vector_space(
     postings_by_term: dict[str, Posting],
     query_weights: dict[str, float],
     document_norm: float,
-    field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS
+    field_weight_lookup: Sequence[float]
 ) -> float:
     """
     Calculates cosine similarity between a query and one document. Document
@@ -193,8 +194,8 @@ def _score_document_vector_space(
         
         # following the exact formula shown in lecture
         # (basic cosine similarity)
-        weighted_tf = calculate_field_weighted_tf(
-            posting, field_weights
+        weighted_tf = calculate_field_weighted_tf_from_lookup(
+            posting, field_weight_lookup
         )
         document_weight = 1.0 + ln(weighted_tf)
         dot_product += query_weight * document_weight
@@ -326,7 +327,7 @@ def rank_documents_term_incidence(
     # basic validation
     if document_count <= 0:
         raise ValueError("Document count must be positive.")
-    validate_field_weights(field_weights)
+    field_weight_lookup = build_field_weight_lookup(field_weights)
 
     # simple base case to handle
     if not matches or not query_terms:
@@ -344,7 +345,7 @@ def rank_documents_term_incidence(
             query_frequencies,
             lexicon,
             document_count,
-            field_weights,
+            field_weight_lookup,
         )
         
         # appending the scored document to the final output
@@ -505,64 +506,55 @@ def rank_documents_term_incidence_with_proximity(
 # THIS ONE COMBINES ALL SCORING NUMERICALLY
 
 
-def _score_document_components(postings_by_term: Mapping[str, Posting],
-    query_frequencies: Mapping[str, int], query_weights: Mapping[str, float],
-    idf_weights: Mapping[str, float], document_norm: float,
-    field_weights: Mapping[DocumentField, float]) -> tuple[float, float]:
+
+def _score_document_components(
+    postings_by_term: Mapping[str, Posting],
+    query_frequencies: Mapping[str, int],
+    query_weights: Mapping[str, float],
+    idf_weights: Mapping[str, float],
+    document_norm: float
+) -> tuple[float, float]:
     """
-    Calculates term-incidence and cosine scores in one postings traversal.
-    Field-weighted TF is calculated once per posting and reused by both scoring
-    models.
+    Calculates term-incidence and cosine scores using ordinary logarithmic
+    term frequency. Each posting's stored TF is used directly, avoiding
+    traversal of individual term occurrences.
 
     Returns:
         tuple[float, float]: term-incidence score and cosine score.
     """
-    # simple validation
     if not isfinite(document_norm) or document_norm <= 0.0:
         raise ValueError(
             "Document vector norm must be finite and positive "
             f"(was {document_norm})."
         )
 
-    # preparing accumulated scores
     term_incidence_score = 0.0
     vector_dot_product = 0.0
 
+    # processing only the query terms present in this document.
     for term, posting in postings_by_term.items():
         idf = idf_weights.get(term)
-        
-        # terms absent from the query lexicon or with zero IDF
-        # cannot contribute to either score
         if idf is None or idf == 0.0:
             continue
 
         query_frequency = query_frequencies[term]
         query_weight = query_weights.get(term, 0.0)
 
-        # calculating this only once for both scoring components
-        weighted_tf = calculate_field_weighted_tf(
-            posting,
-            field_weights,
-        )
+        # calculating logarithmic document TF once and reuse it.
+        document_weight = _calculate_log_tf(posting.tf)
 
-        # field-weighted term incidence
-        # (qtf * (1 + ln(tf)) * IDF * (weighted_tf / tf))
+        # calculating the term-incidence contribution
         term_incidence_score += (
-            query_frequency
-            * _calculate_log_tf(posting.tf)
-            * idf
-            * (weighted_tf / posting.tf)
+            query_frequency * document_weight * idf
         )
 
-        # cosine dot product:
-        # (normalized query weight * logarithmic document TF)
+        # calculating the cosine dot-product contribution
         if query_weight != 0.0:
-            document_weight = _calculate_log_tf(weighted_tf)
             vector_dot_product += query_weight * document_weight
 
+    # normalizing using the precomputed full-document vector norm
     cosine_score = vector_dot_product / document_norm
 
-    # returning both scores for use in final calculations
     return term_incidence_score, cosine_score
 
 
@@ -587,6 +579,7 @@ def _validate_page_rank(page_rank: float, doc_id: int) -> None:
 
 
 # COMBINED RANKER USES MOST EFFECTIVE VALUES HERE
+
 def rank_documents_combined(
     matches: DocumentMatches,
     query_terms: Sequence[str],
@@ -596,34 +589,31 @@ def rank_documents_combined(
     page_ranks: Mapping[int, float],
     alpha: float = 0.7,
     beta: float = 0.5,
-    field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS,
 ) -> list[RankedDocument]:
     """
-    Ranks candidate documents using term incidence, cosine similarity, phrase/
-    proximity weighting, and PageRank.
-
-    Alpha balances textual relevance against PageRank. Beta balances term
-    incidence against cosine similarity. Intermediate document scores are
-    retained as tuples. RankedDocument objects are created only for the final
-    results.
+    Ranks candidate documents using logarithmic TF-IDF term incidence, cosine
+    similarity, phrase/proximity weighting, and PageRank. Alpha balances
+    textual relevance against PageRank. Beta balances term incidence against
+    cosine similarity.
     """
-    # validating configuration
-    _validate_combined_configurations(alpha, beta, document_count)
-    validate_field_weights(field_weights)
+    # validating configuraitons
+    _validate_combined_configurations(alpha, beta, document_count,)
 
     query_terms = tuple(query_terms)
     if not matches or not query_terms:
         return []
 
-    # preparing query information once rather than once per document
+    # calculating query frequencies
     query_frequencies = Counter(query_terms)
+
+    # building the normalized query vector
     query_weights = _build_query_vector(
         list(query_terms),
         lexicon,
         document_count,
     )
 
-    # calculating IDF weights as part of this combined score
+    # calculating IDF values once per query term.
     idf_weights = {
         term: _calculate_idf(
             document_count,
@@ -633,49 +623,51 @@ def rank_documents_combined(
         if term in lexicon
     }
 
-    # entries store
-    # (doc_id, term-incidence score, cosine score,
-    #  proximity weight, PageRank score)
+    # storing intermediate scores for later normalization.
     scored_candidates: list[
         tuple[int, float, float, float, float]
     ] = []
-    # used for validation during normalization
+
     maximum_term_score = 0.0
     maximum_page_rank = 0.0
 
-    # scoring each candidate without generating intermediate rankings
+    # processing each candidate document
     for doc_id, postings_by_term in matches.items():
-        # attempting to get the norm data
+        # retrieving its precomputed vector norm.
         try:
             document_norm = document_norms[doc_id]
         except KeyError:
             raise KeyError(
                 f"Missing document vector norm for document with ID {doc_id}."
             ) from None
-        
-        # using the previously defined helper with combined scoring
+
+        # calculating textual relevance score
         term_score, cosine_score = _score_document_components(
             postings_by_term,
             query_frequencies,
             query_weights,
             idf_weights,
             document_norm,
-            field_weights,
         )
 
-        # calculating proximity weight
+        # calculating the phrase/proximity weighting
         proximity_weight = calculate_proximity_weight(
             query_terms,
             postings_by_term,
         )
 
-        # retrieving page ranksin theoretical simple format
+        # retrieving and validating PageRank
         page_rank = page_ranks.get(doc_id, 0.0)
         _validate_page_rank(page_rank, doc_id)
 
-        maximum_term_score = max(maximum_term_score, term_score)
-        maximum_page_rank = max(maximum_page_rank, page_rank)
-
+        maximum_term_score = max(
+            maximum_term_score,
+            term_score,
+        )
+        maximum_page_rank = max(
+            maximum_page_rank,
+            page_rank,
+        )
         scored_candidates.append(
             (
                 doc_id,
@@ -686,7 +678,7 @@ def rank_documents_combined(
             )
         )
 
-    # normalizing and combine scores after their maximums are known
+    # normalizing and combining all scoring components
     ranked_documents: list[RankedDocument] = []
     for (
         doc_id,
@@ -695,20 +687,16 @@ def rank_documents_combined(
         proximity_weight,
         page_rank,
     ) in scored_candidates:
-        # normalizing term scores using maximum calculated
         normalized_term_score = (
             term_score / maximum_term_score
             if maximum_term_score > 0.0
             else 0.0
         )
-        # normalizing page rank with its maximum
         normalized_page_rank = (
             page_rank / maximum_page_rank
             if maximum_page_rank > 0.0
             else 0.0
         )
-        
-        # text score relies on the previous normalized value
         text_score = (
             beta * normalized_term_score
             + (1.0 - beta) * cosine_score
@@ -716,7 +704,6 @@ def rank_documents_combined(
         adjusted_text_score = (
             text_score * (1.0 + proximity_weight)
         )
-        # finally combining the scores
         final_score = (
             alpha * adjusted_text_score
             + (1.0 - alpha) * normalized_page_rank
@@ -729,10 +716,13 @@ def rank_documents_combined(
             )
         )
 
-    return sorted(
-        ranked_documents,
-        key=lambda result: (-result.score, result.doc_id),
+    # sorting by descending score, then ascending document ID
+    ranked_documents.sort(
+        key=lambda result: (-result.score, result.doc_id)
     )
+
+    return ranked_documents
+
 
 
 # -------
