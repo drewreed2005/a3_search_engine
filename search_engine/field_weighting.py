@@ -3,6 +3,7 @@ field_weighting.py - field priority and weighted term-frequency calculations
 '''
 
 from collections.abc import Mapping
+from math import isfinite
 
 from search_engine.models import DocumentField
 
@@ -22,3 +23,28 @@ DEFAULT_FIELD_WEIGHTS: Mapping[DocumentField, float] = {
     DocumentField.ANCHOR: 1.25,
 }
 
+MINIMUM_FIELD_WEIGHT = 1.0
+
+
+def validate_field_weights(
+    field_weights: Mapping[DocumentField, float]
+) -> None:
+    """
+    Validates the field weight configuration. Every field must have a finite
+    multiplier of at least 1.0, and BODY must be present as the baseline.
+
+    Args:
+        field_weights (Mapping[DocumentField, float]): the field weights to be
+            validated
+    """
+    # without BODY, there would be no baseline
+    if DocumentField.BODY not in field_weights:
+        raise ValueError("Field weights must include BODY.")
+    
+    # validating each individual field
+    # (each weight must be at least 1; none can weigh less than body text)
+    for field, weight in field_weights.items():
+        if not isinstance(field, DocumentField):
+            raise TypeError("Field-weight keys must be DocumentField values.")
+        if not isfinite(weight) or weight < MINIMUM_FIELD_WEIGHT:
+            raise ValueError(f"Invalid weight for field {field}: {weight}")
