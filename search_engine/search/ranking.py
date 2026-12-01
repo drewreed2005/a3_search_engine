@@ -30,7 +30,7 @@ ranking.py - functions for calculating TF-IDF scores and ordering results
 
 
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import isfinite, sqrt
 from math import log as ln
@@ -384,6 +384,29 @@ def rank_documents_term_incidence(
         ranked_documents,
         key=lambda document: (-document.score, document.doc_id),
     )
+
+
+def calculate_proximity_weight(query_terms: Sequence[str],
+        postings_by_term: Mapping[str, Posting]) -> float:
+    """
+    Calculates an ordered phrase/proximity weight for a document using the
+    provided (ordered) query terms and postings data. Score is based on the
+    smallest excess distance between query terms in their original order, as
+    was affirmed in lecture discussion of this kind of scoring. (Exact
+    consecutive matches receive 1.0; matches with some intervening terms
+    receive smaller and smaller weights.)
+    
+    Args:
+        query_terms (Sequence[str]): _description_
+        postings_by_term (Mapping[str, Posting]): _description_
+
+    Raises:
+        ValueError: _description_
+        ValueError: _description_
+
+    Returns:
+        float: _description_
+    """
 
 
 
