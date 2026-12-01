@@ -4,10 +4,15 @@ storage.py - handles serialization and merging of inverted index data
 
 import heapq
 import sqlite3
+from collections.abc import Mapping
 from math import isfinite, sqrt
 from math import log as ln
 from pathlib import Path
 
+from search_engine.field_weighting import (
+    DEFAULT_FIELD_WEIGHTS,
+    calculate_field_weighted_tf,
+)
 from search_engine.indexer.binary import POSTINGS_MAGIC, encode_header
 from search_engine.indexer.builder import InvertedIndex, Posting
 from search_engine.indexer.posting_codec import decode_postings, encode_postings
@@ -24,6 +29,7 @@ from search_engine.indexer.storage_schema import (
     validate_postings_format_version,
     validate_schema_version,
 )
+from search_engine.models import DocumentField
 
 # heap entries in the merge logic contain term, source file index, and postings
 HeapEntry = tuple[str, int, list[Posting]]
@@ -199,24 +205,36 @@ def _merge_term_postings(
     return tuple(merged_postings)
 
 
-def _accumulate_document_norm_squares(postings: tuple[Posting, ...],
-    norm_squares: dict[int, float]) -> None:
+def _accumulate_document_norm_squares(
+    postings: tuple[Posting, ...],
+    norm_squares: dict[int, float],
+    field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS
+) -> None:
     """
     Adds each posting's squared log-TF weight to its document's running
     vector-length total. A document contributes once per term because each
     posting represents one distinct term in that document.
     """
     for posting in postings:
-        weighted_tf = 1.0 + ln(posting.tf)
+        weighted_tf = calculate_field_weighted_tf(
+            posting, field_weights
+        )
+        document_weight = 1.0 + ln(weighted_tf)
+        
         norm_squares[posting.doc_id] = (
             norm_squares.get(posting.doc_id, 0.0)
-            + weighted_tf ** 2
+            + document_weight ** 2
         )
 
 
-def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
-        postings_path: Path,
-        norm_squares: dict[int, float] | None = None) -> int:
+def merge_partial_indexes(
+    partial_paths: list[Path],
+    final_database_path: Path,
+    postings_path: Path,
+    norm_squares: dict[int, float] | None = None,
+    *,
+    field_weights: Mapping[DocumentField, float] = DEFAULT_FIELD_WEIGHTS
+) -> int:
     """
     Merges the SQLite partial indexes into the final SQLite and binary index
     files. Partial databases are read in lexicographic term order; posting
@@ -291,7 +309,11 @@ def merge_partial_indexes(partial_paths: list[Path], final_database_path: Path,
                 merged_postings = _merge_term_postings(partial_records)
                 # handling norm accumulations if possible
                 if norm_squares is not None:
-                    _accumulate_document_norm_squares(merged_postings, norm_squares)
+                    _accumulate_document_norm_squares(
+                        merged_postings,
+                        norm_squares,
+                        field_weights
+                    )
                 # encoding the combined posting list
                 encoded_postings = encode_postings(merged_postings)
                 
