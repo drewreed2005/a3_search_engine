@@ -121,7 +121,7 @@ def resolve_staged_link_edges(connection: sqlite3.Connection,
     # looping through many links at a time
     while rows := cursor.fetchmany(LINK_FETCH_CAP):
         for (
-            source_doc_id, source_url, base_href, link_order, href
+            source_doc_id, source_url, base_href, _, href
         ) in rows:
             # each source document's base URL is resolved once
             if source_doc_id != current_source_id:

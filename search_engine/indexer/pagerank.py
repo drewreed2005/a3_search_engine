@@ -129,13 +129,14 @@ def calculate_pagerank(adjacency: AdjacencyList,
     # iterating as many times as allowed by iteration cap
     for _ in range(max_iterations):
         # dangling documents have no outgoing edges,
-        # so their rank is redistributed
+        # so their rank is redistributed among all documents
         dangling_rank = sum(
             ranks[doc_id]
             for doc_id in range(document_count)
             if not adjacency[doc_id]
         )
         # incorporating dangling rank into base rank
+        # (using same formula as standard PageRank contirbution)
         base_rank = (
             (1.0 - damping_factor) / document_count
             + damping_factor * dangling_rank / document_count

@@ -64,7 +64,7 @@ def get_partial_index_path(
     file_number: int
 ) -> Path:
     """
-    Constructs a deterministic filename for a partial index file.
+    Constructs a set filename for a partial index file.
 
     Args:
         partial_index_directory (Path): the directory in which the partial
